@@ -1,7 +1,7 @@
 {
   "name": "react-native-mobitrix",
   "version": "0.0.5",
-  "description": "End-to-end testing CLI for React Native iOS and Android apps using testIDs, with code review, test generation, and conversion into Mobitrix JSON cases",
+  "description": "End-to-end testing CLI for React Native iOS and Android. Uses testIDs, generates cases, runs on simulators and physical phones, and records crashes and glitches.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
   "bin": {
@@ -47,7 +47,17 @@
     "testid",
     "cli",
     "automation",
-    "mobitrix"
+    "mobitrix",
+    "mobile-testing",
+    "ui-testing",
+    "qa",
+    "typescript",
+    "jira",
+    "otp",
+    "physical-device",
+    "detox",
+    "maestro",
+    "appium"
   ],
   "repository": {
     "type": "git",

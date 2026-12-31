@@ -3,10 +3,41 @@
 [![npm](https://img.shields.io/npm/v/react-native-mobitrix.svg)](https://www.npmjs.com/package/react-native-mobitrix)
 [![license](https://img.shields.io/npm/l/react-native-mobitrix.svg)](LICENSE)
 ![platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20Android-blue)
+![keywords](https://img.shields.io/badge/keywords-20-blue)
 
 Mobitrix opens your React Native app, taps buttons, types into fields, and checks that the right screens appear.
 
 You do **not** add it to CocoaPods, Gradle, `ios/`, or `android/`. Install it, name a few controls, then run 4 commands.
+
+## About
+
+Mobitrix is an end-to-end testing CLI for React Native apps on **iOS and Android**. It uses `testID` values, generates cases, runs on a simulator, emulator, or a connected phone, and records crashes and glitches.
+
+| | |
+|---|---|
+| npm | [react-native-mobitrix](https://www.npmjs.com/package/react-native-mobitrix) |
+| GitHub | [Rohit687/react-native-mobitrix](https://github.com/Rohit687/react-native-mobitrix) |
+| Docs | [docs/](docs/README.md) |
+| Issues | [GitHub issues](https://github.com/Rohit687/react-native-mobitrix/issues) |
+| License | MIT |
+
+### Keywords (20)
+
+`react-native` `ios` `android` `e2e` `end-to-end` `testing` `testid` `cli` `automation` `mobitrix` `mobile-testing` `ui-testing` `qa` `typescript` `jira` `otp` `physical-device` `detox` `maestro` `appium`
+
+## Documentation
+
+| Page | What it covers |
+|---|---|
+| [Getting started](docs/GETTING_STARTED.md) | Install, mark the app, init, generate, and run |
+| [CLI](docs/CLI.md) | Commands and flags |
+| [Config](docs/CONFIG.md) | `mobitrix.config.json` and `.env` |
+| [Devices](docs/DEVICES.md) | Simulator, emulator, and physical phones |
+| [OTP and API](docs/OTP.md) | Live OTP lookup and request steps |
+| [Jira](docs/JIRA.md) | Convert tickets into cases |
+| [Gaps](docs/GAPS.md) | Unsupported standard components |
+| [AI setup](docs/AI.md) | Files for any AI coding tool |
+| [Test case spec](docs/TEST_CASE_SPEC.md) | JSON case format |
 
 ## Start here
 
@@ -184,6 +215,7 @@ Also useful:
 
 - [`AGENTS.md`](AGENTS.md)
 - [`skills/mobitrix-e2e/SKILL.md`](skills/mobitrix-e2e/SKILL.md)
+- [`docs/`](docs/README.md)
 - [`docs/TEST_CASE_SPEC.md`](docs/TEST_CASE_SPEC.md)
 
 ## Example app
