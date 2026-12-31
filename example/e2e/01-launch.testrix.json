@@ -1,0 +1,10 @@
+{
+  "name": "Launch app",
+  "platforms": ["ios", "android"],
+  "steps": [
+    { "action": "launch" },
+    { "action": "waitFor", "testID": "splash-screen", "timeoutMs": 25000 },
+    { "action": "tap", "testID": "splash-continue" },
+    { "action": "expectVisible", "testID": "onboarding-screen" }
+  ]
+}

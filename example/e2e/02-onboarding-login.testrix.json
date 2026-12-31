@@ -1,0 +1,10 @@
+{
+  "name": "Onboarding then login",
+  "steps": [
+    { "action": "launch" },
+    { "action": "waitFor", "testID": "splash-continue", "timeoutMs": 25000 },
+    { "action": "tap", "testID": "splash-continue" },
+    { "action": "tap", "testID": "onboarding-skip" },
+    { "action": "expectVisible", "testID": "login-screen" }
+  ]
+}

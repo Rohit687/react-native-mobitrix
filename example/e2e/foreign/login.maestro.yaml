@@ -1,0 +1,17 @@
+appId: testrix.example
+---
+- launchApp
+- tapOn:
+    id: splash-continue
+- tapOn:
+    id: onboarding-skip
+- tapOn:
+    id: login-email
+- inputText: ${TESTRIX_EMAIL}
+- tapOn:
+    id: login-password
+- inputText: ${TESTRIX_PASSWORD}
+- tapOn:
+    id: login-submit
+- assertVisible:
+    id: home-screen

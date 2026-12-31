@@ -24,6 +24,14 @@ export default defineConfig([
     },
   },
   {
-    ignores: ['node_modules/', 'lib/', 'example/dist/'],
+    ignores: [
+      'node_modules/',
+      'lib/',
+      'example/dist/',
+      'example/android/',
+      'example/ios/',
+      'native/',
+      'example/e2e/',
+    ],
   },
 ]);
