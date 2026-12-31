@@ -55,6 +55,57 @@ export function runCommand(
   });
 }
 
+export function runBinary(
+  command: string,
+  args: string[],
+  options: RunOptions = {}
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: { ...process.env, ...options.env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    const chunks: Buffer[] = [];
+    let stderr = '';
+    const timer =
+      options.timeoutMs != null
+        ? setTimeout(() => {
+            child.kill('SIGTERM');
+            reject(new Error(`${command} ${args.join(' ')} timed out`));
+          }, options.timeoutMs)
+        : undefined;
+
+    child.stdout.on('data', (chunk: Buffer | string) => {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += String(chunk);
+    });
+    child.on('error', (err) => {
+      if (timer) {
+        clearTimeout(timer);
+      }
+      reject(err);
+    });
+    child.on('close', (code) => {
+      if (timer) {
+        clearTimeout(timer);
+      }
+      if ((code ?? 1) !== 0) {
+        reject(
+          new Error(
+            `${command} ${args.join(' ')} failed (${code ?? 1})\n${stderr}`
+          )
+        );
+        return;
+      }
+      resolve(Buffer.concat(chunks));
+    });
+  });
+}
+
 export function spawnBackground(
   command: string,
   args: string[],

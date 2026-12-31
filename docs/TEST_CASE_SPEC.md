@@ -31,6 +31,7 @@ Mark post-login cases with `"session": true` so Mobitrix can repeat them for eve
 Any key in config.values can be a string or an array. Use ${MOBITRIX_SEARCH} or ${SEARCH} in steps.
 Cover launch, auth, OTP, API checks, navigation, tabs, forms, scrolling, and logout when those screens exist.
 If the source is a Jira ticket, turn the summary and acceptance criteria into one Mobitrix case and keep any mentioned testID values.
+Mobitrix records crashes, freezes, redboxes, blank screens, scroll flicker, and other glitches during the run in mobitrix-report/issues.md, including the case, step, and screen.
 If mobitrix.config.json already has an ids value, use that testID.
 Output valid JSON only.
 ```
@@ -92,7 +93,7 @@ Output valid JSON only.
 | `expectNotVisible` | `testID` | Fail if the element is present |
 | `expectText` | `testID`, `text` | Fail if the element text does not contain `text` |
 | `sleep` | `ms` | Pause |
-| `screenshot` | optional `name` | Capture a screenshot |
+| `screenshot` | optional `name` | Capture a screenshot into `mobitrix-report/issues/` |
 | `request` | `url` | Call an API and check status, body text, or save a JSON field |
 | `openUrl` | `url` | Open a deep link |
 | `tapText` | `text` | Tap a control by visible text |

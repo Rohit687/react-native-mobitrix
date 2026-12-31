@@ -1,10 +1,13 @@
 import { spawn } from 'node:child_process';
-import { runCommand, runOrThrow, sleep } from './exec';
+import { writeBinary } from '../fsutil';
+import { detectOverlayIssue, visibleLabels } from '../issues';
+import { runBinary, runCommand, runOrThrow, sleep } from './exec';
 import type { DeviceTarget, UiNode } from '../types';
 
 const ADB = process.env.ADB ?? 'adb';
 
 let activeSerial = '';
+let lastOverlay: string | undefined;
 
 export type AndroidDevice = {
   serial: string;
@@ -138,8 +141,15 @@ export async function launchAndroidApp(
   await sleep(1500);
 }
 
+export function consumeAndroidOverlay(): string | undefined {
+  const value = lastOverlay;
+  lastOverlay = undefined;
+  return value;
+}
+
 export async function dumpAndroidTree(): Promise<UiNode[]> {
   let xml = await dumpAndroidXml();
+  rememberOverlay(xml);
   if (xml.includes("isn't responding") || xml.includes('aerr_wait')) {
     await runCommand(
       ADB,
@@ -153,6 +163,44 @@ export async function dumpAndroidTree(): Promise<UiNode[]> {
   return parseUiAutomator(xml);
 }
 
+export async function inspectAndroidNodes(): Promise<UiNode[]> {
+  const xml = await dumpAndroidXml();
+  rememberOverlay(xml);
+  return parseUiAutomator(xml);
+}
+
+export async function androidAppRunning(packageName: string): Promise<boolean> {
+  const pid = await runCommand(ADB, adbArgs(['shell', 'pidof', packageName]));
+  if (pid.stdout.trim()) {
+    return true;
+  }
+  const processes = await runCommand(ADB, adbArgs(['shell', 'ps', '-A']));
+  return processes.stdout.includes(packageName);
+}
+
+export async function androidIssueLog(packageName: string): Promise<string> {
+  const { stdout } = await runCommand(
+    ADB,
+    adbArgs(['logcat', '-d', '-t', '80'])
+  );
+  return stdout
+    .split('\n')
+    .filter(
+      (line) =>
+        line.includes(packageName) ||
+        /FATAL EXCEPTION|AndroidRuntime|ReactNativeJS|DEBUG|crash/i.test(line)
+    )
+    .slice(-20)
+    .join('\n');
+}
+
+export async function captureAndroidScreenshot(
+  filePath: string
+): Promise<void> {
+  const png = await runBinary(ADB, adbArgs(['exec-out', 'screencap', '-p']));
+  writeBinary(filePath, png);
+}
+
 async function dumpAndroidXml(): Promise<string> {
   await runCommand(
     ADB,
@@ -163,6 +211,19 @@ async function dumpAndroidXml(): Promise<string> {
     adbArgs(['shell', 'cat', '/sdcard/mobitrix.xml'])
   );
   return stdout;
+}
+
+function rememberOverlay(xml: string): void {
+  const texts = [...xml.matchAll(/(?:text|content-desc)="([^"]*)"/g)].map(
+    (match) => decodeXml(match[1] ?? '')
+  );
+  const hit = detectOverlayIssue(texts);
+  if (hit) {
+    lastOverlay = `${hit.kind}: ${hit.message} ${visibleLabels([], texts)
+      .filter(Boolean)
+      .slice(0, 8)
+      .join(' | ')}`;
+  }
 }
 
 export async function tapAndroid(testID: string): Promise<void> {

@@ -208,12 +208,31 @@ export type StepResult = {
   detail?: string;
 };
 
+export type IssueKind =
+  'crash' | 'anr' | 'redbox' | 'blank' | 'flicker' | 'glitch' | 'step-failure';
+
+export type RuntimeIssue = {
+  kind: IssueKind;
+  platform: PlatformName;
+  caseName: string;
+  stepIndex: number;
+  action: StepAction | string;
+  testID?: string;
+  screen: string;
+  message: string;
+  evidence?: string;
+  screenshot?: string;
+  visibleIds?: string[];
+  at: string;
+};
+
 export type CaseResult = {
   name: string;
   platform: PlatformName;
   ok: boolean;
   steps: StepResult[];
   error?: string;
+  issues?: RuntimeIssue[];
 };
 
 export type UiNode = {

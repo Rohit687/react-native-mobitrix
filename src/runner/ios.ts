@@ -4,7 +4,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { RunTarget } from '../types';
+import type { RunTarget, UiNode } from '../types';
+import { writeBinary } from '../fsutil';
 import { runCommand, runOrThrow, sleep, waitFor } from './exec';
 import { UsbMuxForwarder } from './usbmux';
 
@@ -336,6 +337,49 @@ export class IosDriver {
       throw new Error(String(response.error ?? 'iOS driver command failed'));
     }
     return response;
+  }
+
+  async inspect(): Promise<{
+    running: boolean;
+    nodes: UiNode[];
+    texts: string[];
+  }> {
+    const response = await this.command({ action: 'inspect' });
+    const nodes = Array.isArray(response.nodes)
+      ? response.nodes.flatMap((item) => {
+          if (!item || typeof item !== 'object') {
+            return [];
+          }
+          const node = item as Record<string, unknown>;
+          return [
+            {
+              testID: String(node.testID ?? ''),
+              text: String(node.text ?? ''),
+              x: Number(node.x ?? 0),
+              y: Number(node.y ?? 0),
+              width: Number(node.width ?? 0),
+              height: Number(node.height ?? 0),
+            },
+          ];
+        })
+      : [];
+    const texts = Array.isArray(response.texts)
+      ? response.texts.map((item) => String(item))
+      : [];
+    return {
+      running: response.running !== false,
+      nodes,
+      texts,
+    };
+  }
+
+  async screenshot(filePath: string): Promise<void> {
+    const response = await this.command({ action: 'screenshot' });
+    const png = typeof response.png === 'string' ? response.png : '';
+    if (!png) {
+      throw new Error('iOS screenshot was empty');
+    }
+    writeBinary(filePath, Buffer.from(png, 'base64'));
   }
 
   private request(

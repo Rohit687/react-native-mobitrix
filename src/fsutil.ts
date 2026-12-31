@@ -28,6 +28,11 @@ export function writeText(filePath: string, contents: string): void {
   fs.writeFileSync(filePath, contents);
 }
 
+export function writeBinary(filePath: string, contents: Buffer): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, contents);
+}
+
 export function ensureDir(dirPath: string): void {
   fs.mkdirSync(dirPath, { recursive: true });
 }

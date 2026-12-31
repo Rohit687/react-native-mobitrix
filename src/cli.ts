@@ -19,6 +19,7 @@ import { androidDevices } from './runner/android';
 import { listIosPhysicalDevices, listIosSimulators } from './runner/ios';
 import { runPlatform } from './runner/session';
 import { convertJiraTickets } from './jira';
+import { fatalIssue, writeIssueReports } from './issues';
 import { resolveSetup } from './setup';
 import type { CaseResult, PlatformName, RunTarget } from './types';
 
@@ -425,6 +426,8 @@ async function run(flags: Flags): Promise<number> {
     path.join(config.outputDir, 'results.json'),
     `${JSON.stringify(results, null, 2)}\n`
   );
+  const issues = results.flatMap((result) => result.issues ?? []);
+  const issueFiles = writeIssueReports(config.outputDir, issues);
   const failed = results.filter((result) => !result.ok);
   info(
     `Finished ${results.length} run(s): ${results.length - failed.length} passed, ${failed.length} failed`
@@ -432,5 +435,18 @@ async function run(flags: Flags): Promise<number> {
   for (const failure of failed) {
     error(`${failure.platform} / ${failure.name}: ${failure.error}`);
   }
-  return failed.length > 0 ? 1 : 0;
+  if (issues.length > 0) {
+    info(
+      `Recorded ${issues.length} runtime issue(s) in ${issueFiles.markdownPath}`
+    );
+    for (const issue of issues) {
+      info(
+        `${issue.platform} / ${issue.caseName} / step ${issue.stepIndex} / ${issue.screen}: ${issue.kind} — ${issue.message}`
+      );
+    }
+  } else {
+    info(`No runtime issues recorded. Wrote ${issueFiles.markdownPath}`);
+  }
+  const fatal = issues.some((issue) => fatalIssue(issue.kind));
+  return failed.length > 0 || fatal ? 1 : 0;
 }

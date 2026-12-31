@@ -60,6 +60,10 @@ Write one `e2e/*.mobitrix.json` file per flow:
 
 `launch`, `relaunch`, `waitFor`, `tap`, `type`, `clear`, `scroll`, `swipe`, `back`, `hideKeyboard`, `expectVisible`, `expectNotVisible`, `expectText`, `sleep`, `screenshot`, `request`, `openUrl`, `tapText`, `allowPermission`, `dismissAlert`, `dismissBiometric`
 
+## Runtime issues
+
+`npx mobitrix run` records crashes, freezes, redboxes, blank screens, scroll flicker, and other glitches in `mobitrix-report/issues.md` and `issues.json`. Each record includes platform, case, step, `testID`, screen, and screenshot.
+
 ## Gap share path
 
 1. `npx mobitrix gaps --app .`

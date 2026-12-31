@@ -87,6 +87,8 @@ Put login passwords in `.env` as `MOBITRIX_EMAIL` and `MOBITRIX_PASSWORD`. Do no
 | `npx mobitrix run --app . --ios --android --yes` | Run on simulator or emulator |
 | `npx mobitrix run --app . --ios --android --device --yes` | Run on a connected phone |
 
+During a run, crashes, freezes, redboxes, blank screens, scroll flicker, and other glitches are recorded in `mobitrix-report/issues.md` with the case, step, and screen.
+
 ## Jira
 
 1. Put a Jira JSON or CSV export in `jira/`, or set `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, and `JIRA_PROJECT` in `.env`.

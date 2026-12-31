@@ -161,8 +161,11 @@ final class DriverServer {
     case "hideKeyboard":
       dismissKeyboard()
       return ["ok": true]
+    case "inspect":
+      return inspectApp()
     case "screenshot":
-      return ["ok": true]
+      let shot = XCUIScreen.main.screenshot().pngRepresentation
+      return ["ok": true, "png": shot.base64EncodedString()]
     case "openUrl":
       guard let text, let url = URL(string: text) else {
         throw DriverError.message("openUrl requires a valid url")
@@ -191,6 +194,68 @@ final class DriverServer {
       return ["ok": true]
     default:
       throw DriverError.message("unsupported action \(action)")
+    }
+  }
+
+  private func inspectApp() -> [String: Any] {
+    var nodes: [[String: Any]] = []
+    var texts: [String] = []
+    if let snapshot = try? app.snapshot() {
+      collect(snapshot, nodes: &nodes, texts: &texts)
+    }
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    if let snapshot = try? springboard.snapshot() {
+      collectTexts(snapshot, texts: &texts)
+    }
+    return [
+      "ok": true,
+      "state": app.state.rawValue,
+      "running": app.state == .runningForeground || app.state == .runningBackground,
+      "nodes": nodes,
+      "texts": texts,
+    ]
+  }
+
+  private func collect(
+    _ snapshot: XCUIElementSnapshot,
+    nodes: inout [[String: Any]],
+    texts: inout [String]
+  ) {
+    let identifier = snapshot.identifier
+    let label = snapshot.label
+    if !identifier.isEmpty || !label.isEmpty {
+      nodes.append([
+        "testID": identifier,
+        "text": label,
+        "x": snapshot.frame.origin.x,
+        "y": snapshot.frame.origin.y,
+        "width": snapshot.frame.size.width,
+        "height": snapshot.frame.size.height,
+      ])
+    }
+    if !label.isEmpty {
+      texts.append(label)
+    }
+    if !identifier.isEmpty {
+      texts.append(identifier)
+    }
+    for child in snapshot.children {
+      collect(child, nodes: &nodes, texts: &texts)
+    }
+  }
+
+  private func collectTexts(
+    _ snapshot: XCUIElementSnapshot,
+    texts: inout [String]
+  ) {
+    if !snapshot.label.isEmpty {
+      texts.append(snapshot.label)
+    }
+    if !snapshot.identifier.isEmpty {
+      texts.append(snapshot.identifier)
+    }
+    for child in snapshot.children {
+      collectTexts(child, texts: &texts)
     }
   }
 

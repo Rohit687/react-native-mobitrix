@@ -1,24 +1,42 @@
+import path from 'node:path';
 import { fetchLiveOtp, runApiStep } from '../api';
 import { planValueRuns } from '../values';
 import { interpolate } from '../fsutil';
 import { idsToVars } from '../ids';
-import { info } from '../log';
+import {
+  detectFlicker,
+  detectOverlayIssue,
+  fatalIssue,
+  isBlankScreen,
+  issueScreenshotName,
+  makeIssue,
+  screenFromNodes,
+  visibleLabels,
+} from '../issues';
+import { info, warn } from '../log';
 import { ask, canPrompt } from '../prompt';
 import type {
   CaseResult,
   PlatformName,
   RunTarget,
+  RuntimeIssue,
   TestCase,
   TestStep,
+  UiNode,
   MobitrixConfig,
 } from '../types';
 import {
+  androidAppRunning,
   androidHas,
+  androidIssueLog,
   androidText,
   backAndroid,
+  captureAndroidScreenshot,
   clearAndroid,
+  consumeAndroidOverlay,
   ensureAndroidDevice,
   hideAndroidKeyboard,
+  inspectAndroidNodes,
   launchAndroidApp,
   allowAndroidPermission,
   dismissAndroidAlert,
@@ -224,20 +242,74 @@ async function runCase(
 ): Promise<CaseResult> {
   info(`${platform}: ${testCase.name}`);
   const steps: CaseResult['steps'] = [];
+  const issues: RuntimeIssue[] = [];
+  let screen = 'unknown-screen';
   try {
-    for (const step of testCase.steps) {
+    for (const [index, step] of testCase.steps.entries()) {
       await runStep(platform, step, vars, iosDriver, config);
+      const found = await inspectStep({
+        platform,
+        testCase,
+        step,
+        stepIndex: index + 1,
+        screen,
+        iosDriver,
+        config,
+        issueCount: issues.length,
+      });
+      screen = found.screen;
+      issues.push(...found.issues);
+      const fatal = found.issues.find((issue) => fatalIssue(issue.kind));
+      if (fatal) {
+        throw new Error(
+          `${fatal.message} on ${fatal.screen} during step ${fatal.stepIndex} (${fatal.action})`
+        );
+      }
       steps.push({ action: step.action, ok: true, detail: step.testID });
     }
-    return { name: testCase.name, platform, ok: true, steps };
+    return {
+      name: testCase.name,
+      platform,
+      ok: true,
+      steps,
+      issues: issues.length > 0 ? issues : undefined,
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    const failedStep = testCase.steps[steps.length];
+    const stepIndex = steps.length + 1;
     steps.push({
-      action: testCase.steps[steps.length]?.action ?? 'launch',
+      action: failedStep?.action ?? 'launch',
       ok: false,
       detail: message,
     });
-    return { name: testCase.name, platform, ok: false, steps, error: message };
+    if (
+      !issues.some(
+        (issue) => issue.stepIndex === stepIndex && fatalIssue(issue.kind)
+      )
+    ) {
+      const captured = await captureFailureIssue({
+        platform,
+        testCase,
+        step: failedStep,
+        stepIndex,
+        screen,
+        message,
+        iosDriver,
+        config,
+        issueCount: issues.length,
+      });
+      screen = captured.screen;
+      issues.push(captured.issue);
+    }
+    return {
+      name: testCase.name,
+      platform,
+      ok: false,
+      steps,
+      error: message,
+      issues: issues.length > 0 ? issues : undefined,
+    };
   }
 }
 
@@ -372,10 +444,299 @@ async function runStep(
       await hideAndroidKeyboard();
       return;
     case 'screenshot':
+      if (config?.outputDir) {
+        const filePath = path.join(
+          config.outputDir,
+          'issues',
+          `${step.name ?? 'screenshot'}-${Date.now()}.png`
+        );
+        await capturePlatformScreenshot(platform, filePath, iosDriver);
+      }
       return;
     default:
       throw new Error(`Unsupported action ${step.action}`);
   }
+}
+
+type InspectInput = {
+  platform: PlatformName;
+  testCase: TestCase;
+  step: TestStep;
+  stepIndex: number;
+  screen: string;
+  iosDriver?: IosDriver;
+  config?: MobitrixConfig;
+  issueCount: number;
+};
+
+async function inspectStep(
+  input: InspectInput
+): Promise<{ screen: string; issues: RuntimeIssue[] }> {
+  if (input.step.action === 'request') {
+    return { screen: input.screen, issues: [] };
+  }
+
+  const snapshot = await takeSnapshot(input);
+  const screen = screenFromNodes(snapshot.nodes, input.screen);
+  const issues: RuntimeIssue[] = [];
+  const labels = visibleLabels(snapshot.nodes, snapshot.texts);
+  const overlay = detectOverlayIssue(labels);
+  const androidOverlay =
+    input.platform === 'android' ? consumeAndroidOverlay() : undefined;
+
+  if (!snapshot.running) {
+    issues.push(
+      await recordIssue(input, {
+        kind: 'crash',
+        screen,
+        message: 'The app crashed or closed during this step.',
+        evidence: snapshot.evidence,
+        nodes: snapshot.nodes,
+      })
+    );
+    return { screen, issues };
+  }
+
+  if (overlay || androidOverlay) {
+    const hit = overlay ?? {
+      kind: androidOverlay?.startsWith('anr')
+        ? 'anr'
+        : androidOverlay?.startsWith('crash')
+          ? 'crash'
+          : androidOverlay?.startsWith('redbox')
+            ? 'redbox'
+            : 'glitch',
+      message: androidOverlay ?? 'A runtime issue appeared on screen.',
+    };
+    issues.push(
+      await recordIssue(input, {
+        kind: hit.kind,
+        screen,
+        message: hit.message,
+        evidence: [
+          androidOverlay,
+          snapshot.evidence,
+          labels.slice(0, 12).join(' | '),
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        nodes: snapshot.nodes,
+      })
+    );
+  }
+
+  if (
+    isBlankScreen(snapshot.nodes) &&
+    ['launch', 'relaunch', 'tap', 'waitFor', 'back', 'openUrl'].includes(
+      input.step.action
+    )
+  ) {
+    await sleep(700);
+    const again = await takeSnapshot(input);
+    if (again.running && isBlankScreen(again.nodes)) {
+      issues.push(
+        await recordIssue(input, {
+          kind: 'blank',
+          screen,
+          message: 'The screen went blank after this step.',
+          evidence: again.evidence,
+          nodes: again.nodes,
+        })
+      );
+    }
+  }
+
+  if (input.step.action === 'scroll' || input.step.action === 'swipe') {
+    const samples = [snapshot.nodes];
+    for (let index = 0; index < 3; index += 1) {
+      await sleep(140);
+      const sample = await takeSnapshot(input);
+      samples.push(sample.nodes);
+    }
+    const flicker = detectFlicker(samples);
+    if (flicker) {
+      issues.push(
+        await recordIssue(input, {
+          kind: 'flicker',
+          screen,
+          message: flicker,
+          evidence: samples
+            .map(
+              (nodes, index) =>
+                `sample ${index + 1}: ${screenFromNodes(nodes, screen)}`
+            )
+            .join('; '),
+          nodes: snapshot.nodes,
+        })
+      );
+    }
+  }
+
+  for (const issue of issues) {
+    warn(
+      `${issue.platform}: ${issue.kind} on ${issue.screen} during "${input.testCase.name}" step ${issue.stepIndex}`
+    );
+  }
+  return { screen, issues };
+}
+
+async function captureFailureIssue(input: {
+  platform: PlatformName;
+  testCase: TestCase;
+  step?: TestStep;
+  stepIndex: number;
+  screen: string;
+  message: string;
+  iosDriver?: IosDriver;
+  config?: MobitrixConfig;
+  issueCount: number;
+}): Promise<{ screen: string; issue: RuntimeIssue }> {
+  const inspectInput: InspectInput = {
+    platform: input.platform,
+    testCase: input.testCase,
+    step: input.step ?? { action: 'launch' },
+    stepIndex: input.stepIndex,
+    screen: input.screen,
+    iosDriver: input.iosDriver,
+    config: input.config,
+    issueCount: input.issueCount,
+  };
+  let snapshot: Awaited<ReturnType<typeof takeSnapshot>> | undefined;
+  try {
+    snapshot = await takeSnapshot(inspectInput);
+  } catch {
+    snapshot = undefined;
+  }
+  const screen = snapshot
+    ? screenFromNodes(snapshot.nodes, input.screen)
+    : input.screen;
+  const overlay = snapshot
+    ? detectOverlayIssue(visibleLabels(snapshot.nodes, snapshot.texts))
+    : undefined;
+  const kind = !snapshot?.running ? 'crash' : (overlay?.kind ?? 'step-failure');
+  const issue = await recordIssue(inspectInput, {
+    kind,
+    screen,
+    message:
+      overlay?.message ??
+      (!snapshot?.running
+        ? 'The app crashed or closed during this step.'
+        : input.message),
+    evidence: [input.message, snapshot?.evidence].filter(Boolean).join('\n'),
+    nodes: snapshot?.nodes ?? [],
+  });
+  warn(
+    `${issue.platform}: ${issue.kind} on ${issue.screen} during "${input.testCase.name}" step ${issue.stepIndex}`
+  );
+  return { screen, issue };
+}
+
+async function takeSnapshot(input: InspectInput): Promise<{
+  running: boolean;
+  nodes: UiNode[];
+  texts: string[];
+  evidence?: string;
+}> {
+  if (input.platform === 'ios') {
+    if (!input.iosDriver) {
+      return {
+        running: false,
+        nodes: [],
+        texts: [],
+        evidence: 'iOS driver missing',
+      };
+    }
+    try {
+      const inspected = await input.iosDriver.inspect();
+      return {
+        running: inspected.running,
+        nodes: inspected.nodes,
+        texts: inspected.texts,
+      };
+    } catch (error) {
+      return {
+        running: false,
+        nodes: [],
+        texts: [],
+        evidence: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
+  const packageName = input.config?.android.packageName ?? '';
+  const running = packageName ? await androidAppRunning(packageName) : true;
+  const nodes = await inspectAndroidNodes();
+  const evidence = packageName ? await androidIssueLog(packageName) : '';
+  return {
+    running,
+    nodes,
+    texts: visibleLabels(nodes),
+    evidence: evidence || undefined,
+  };
+}
+
+async function recordIssue(
+  input: InspectInput,
+  details: {
+    kind: RuntimeIssue['kind'];
+    screen: string;
+    message: string;
+    evidence?: string;
+    nodes: UiNode[];
+  }
+): Promise<RuntimeIssue> {
+  const screenshot = issueScreenshotName(
+    {
+      platform: input.platform,
+      kind: details.kind,
+      screen: details.screen,
+      stepIndex: input.stepIndex,
+    },
+    input.issueCount + 1
+  );
+  const outputDir = input.config?.outputDir;
+  if (outputDir) {
+    try {
+      await capturePlatformScreenshot(
+        input.platform,
+        path.join(outputDir, screenshot),
+        input.iosDriver
+      );
+    } catch {
+      // Keep the issue record even if the screenshot fails.
+    }
+  }
+  return makeIssue({
+    kind: details.kind,
+    platform: input.platform,
+    caseName: input.testCase.name,
+    stepIndex: input.stepIndex,
+    action: input.step.action,
+    testID: input.step.testID,
+    screen: details.screen,
+    message: details.message,
+    evidence: details.evidence,
+    screenshot: outputDir ? screenshot : undefined,
+    visibleIds: details.nodes
+      .map((node) => node.testID)
+      .filter(Boolean)
+      .slice(0, 12),
+  });
+}
+
+async function capturePlatformScreenshot(
+  platform: PlatformName,
+  filePath: string,
+  iosDriver?: IosDriver
+): Promise<void> {
+  if (platform === 'ios') {
+    if (!iosDriver) {
+      throw new Error('iOS driver is not running');
+    }
+    await iosDriver.screenshot(filePath);
+    return;
+  }
+  await captureAndroidScreenshot(filePath);
 }
 
 function needsLiveOtp(step: TestStep): boolean {

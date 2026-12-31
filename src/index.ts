@@ -18,6 +18,13 @@ export {
   sanitizeGapReport,
 } from './gaps';
 export { convertJiraTickets } from './jira';
+export {
+  detectFlicker,
+  detectOverlayIssue,
+  formatIssueMarkdown,
+  screenFromNodes,
+  writeIssueReports,
+} from './issues';
 export { resolveSetup } from './setup';
 export { planValueRuns, zipValueRows } from './values';
 export type {
@@ -28,6 +35,7 @@ export type {
   IdRole,
   PlatformName,
   ReviewReport,
+  RuntimeIssue,
   TestCase,
   TestStep,
   MobitrixConfig,
