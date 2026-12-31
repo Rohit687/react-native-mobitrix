@@ -77,6 +77,16 @@ The `package.json` file contains various scripts for common tasks:
 - `yarn example ios`: run the example app on iOS.
 - `yarn mobitrix run --app example --ios --android`: review, launch, and run end-to-end tests.
 
+### Gap reports from an app
+
+If an app uses a standard React Native component that Mobitrix does not fully support yet:
+
+1. In the app, run `npx mobitrix gaps --app .`.
+2. Ask a developer to review `mobitrix-report/gaps.md`.
+3. Share the cleaned file at https://github.com/Rohit687/react-native-mobitrix/issues.
+4. To fill remaining gaps, do not share tokens or private keys with us. Further than that, we will not restrict.
+5. Implement the missing handling, then run `yarn lint`, `yarn typecheck`, and `yarn test`.
+
 ### Sending a pull request
 
 > **Working on your first pull request?** You can learn how from this _free_ series: [How to Contribute to an Open Source Project on GitHub](https://app.egghead.io/playlists/how-to-contribute-to-an-open-source-project-on-github).

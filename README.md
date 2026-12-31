@@ -94,6 +94,11 @@ Press Enter to accept a suggested value. If you have a second test account, you 
 
 This creates `mobitrix.config.json` in the app folder.
 
+Any AI tool can follow the same steps from these files:
+
+- `node_modules/react-native-mobitrix/AGENTS.md`
+- `node_modules/react-native-mobitrix/skills/mobitrix-e2e/SKILL.md`
+
 ### Step 5. Create the tests
 
 ```sh
@@ -161,6 +166,71 @@ npx mobitrix doctor
 ```
 
 This prints whether a phone or simulator is connected.
+
+## If the app uses a component Mobitrix does not support yet
+
+Mobitrix checks the project for **standard** React Native components and handling, such as WebView, Picker, DatePicker, maps, camera, or payment sheets. Custom app components are ignored.
+
+### 1. Create the report in the app
+
+From the React Native app folder:
+
+```sh
+npx mobitrix gaps --app .
+```
+
+This writes:
+
+- `mobitrix-report/gaps.md` — the gap record
+- `mobitrix-report/gaps.json` — the same list for tools
+
+`npx mobitrix review` and `npx mobitrix run` also write these files.
+
+### 2. Give the file to a developer
+
+A non-technical person should not send the report directly. Ask a developer or team member to open `gaps.md` and check:
+
+- the component is a standard React Native control, such as WebView or Picker
+- the screen file and the test action are clear
+- the file has **no** token or private key
+
+### 3. Share it with this package
+
+The developer shares the cleaned `gaps.md` here:
+
+- GitHub issues: [https://github.com/Rohit687/react-native-mobitrix/issues](https://github.com/Rohit687/react-native-mobitrix/issues)
+
+Use a title like: `Gap: WebView handling missing`
+
+Paste only:
+
+- component name
+- screen file
+- what the E2E test should do
+- the `gaps.md` content after secrets are removed
+
+To fill remaining gaps, do not share tokens or private keys with us. Further than that, we will not restrict.
+
+### 4. Develop the missing handling in this package
+
+In `react-native-mobitrix`:
+
+1. Open an issue first if the change adds a new action or API.
+2. Add the handling in the runner, for example a new step such as WebView or Picker support.
+3. Update generation, the test spec, and this README if users need to call the new action.
+4. Run:
+
+```sh
+yarn lint
+yarn typecheck
+yarn test
+```
+
+5. Open a pull request against this repo.
+
+After that lands and a new npm version is published, the app can use the new handling.
+
+Privacy rule: to fill remaining gaps, do not share tokens or private keys with us. Further than that, we will not restrict.
 
 ## Login, API, OTP, and navigation
 
@@ -327,6 +397,7 @@ Full spec and conversion guide: [`docs/TEST_CASE_SPEC.md`](docs/TEST_CASE_SPEC.m
 | `mobitrix spec` | Print the path to the test case spec |
 | `mobitrix init --app <dir>` | Ask for one or more login accounts, missing `testID`s, then write config |
 | `mobitrix review --app <dir>` | Scan source for screens, flows, and `testID`s |
+| `mobitrix gaps --app <dir>` | Record unsupported standard components in `gaps.md` for a developer to review |
 | `mobitrix generate --app <dir>` | Create negative and positive Mobitrix cases |
 | `mobitrix convert --app <dir>` | Convert Maestro, Detox, Appium, Cucumber, Jest files |
 | `mobitrix jira --app <dir>` | Convert Jira tickets into Mobitrix config and JSON cases |
@@ -449,6 +520,21 @@ Demo logins:
 ```
 
 On Android, set `accessibilityLabel` to the same value as `testID`.
+
+## AI instruction files
+
+These files are plain Markdown. Any AI tool can read them:
+
+- [`AGENTS.md`](AGENTS.md) — main instructions
+- [`skills/mobitrix-e2e/SKILL.md`](skills/mobitrix-e2e/SKILL.md) — setup and run steps
+- [`skills/mobitrix-e2e/reference.md`](skills/mobitrix-e2e/reference.md) — config, actions, and case format
+- [`docs/TEST_CASE_SPEC.md`](docs/TEST_CASE_SPEC.md) — test case conversion guide
+
+In another app, give the AI:
+
+```text
+Read node_modules/react-native-mobitrix/AGENTS.md and follow it to add and run Mobitrix E2E tests.
+```
 
 ## Contributing
 

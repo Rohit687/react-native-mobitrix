@@ -169,6 +169,15 @@ export function formatReviewMarkdown(
     '',
   ];
 
+  lines.push(
+    '## Capability gaps',
+    '',
+    'Run `npx mobitrix gaps --app .` or open `gaps.md` in this report folder.',
+    'That `.md` file records standard components or handling Mobitrix does not fully support yet.',
+    'Ask a developer or team member to share it. To fill remaining gaps, do not share tokens or private keys with us. Further than that, we will not restrict.',
+    ''
+  );
+
   if (report.interactiveWithoutTestID.length) {
     lines.push('## Missing testIDs', '');
     for (const item of report.interactiveWithoutTestID.slice(0, 50)) {

@@ -20,4 +20,12 @@ Demo account:
 yarn example ios
 yarn example android
 yarn mobitrix run --app example --ios --android
+yarn mobitrix gaps --app example
 ```
+
+Any AI tool can set up Mobitrix in another app by reading:
+
+- `node_modules/react-native-mobitrix/AGENTS.md`
+- `node_modules/react-native-mobitrix/skills/mobitrix-e2e/SKILL.md`
+
+If `mobitrix-report/gaps.md` lists a missing standard component, ask a developer to review that file and share it on [GitHub issues](https://github.com/Rohit687/react-native-mobitrix/issues). To fill remaining gaps, do not share tokens or private keys with us. Further than that, we will not restrict.

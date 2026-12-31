@@ -1,6 +1,12 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config';
+import {
+  findCapabilityGaps,
+  formatGapJson,
+  formatGapMarkdown,
+  sanitizeGapReport,
+} from './gaps';
 import { convertTests } from './convert';
 import { ensureDir, writeText } from './fsutil';
 import { generateTests, writeGeneratedTests } from './generate';
@@ -51,6 +57,8 @@ export async function main(argv: string[]): Promise<number> {
         return await init(flags);
       case 'review':
         return review(flags);
+      case 'gaps':
+        return gaps(flags);
       case 'generate':
         return await generate(flags);
       case 'convert':
@@ -110,6 +118,7 @@ Usage:
   mobitrix spec
   mobitrix init [--app <dir>] [--yes]
   mobitrix review [--app <dir>]
+  mobitrix gaps [--app <dir>]
   mobitrix generate [--app <dir>] [--yes] [--email <value>] [--password <value>]
   mobitrix convert [--app <dir>]
   mobitrix jira [--app <dir>] [--jira-project <key>]
@@ -186,7 +195,36 @@ function review(flags: Flags): number {
   for (const finding of report.findings) {
     info(`${finding.level}: ${finding.message}`);
   }
+  writeGapReport(config.appDir, config.outputDir);
   return report.findings.some((finding) => finding.level === 'error') ? 1 : 0;
+}
+
+function gaps(flags: Flags): number {
+  const config = loadConfig(process.cwd(), flags.app);
+  const report = writeGapReport(config.appDir, config.outputDir);
+  if (report.gaps.length === 0) {
+    info('No unsupported standard components or handling were found.');
+    return 0;
+  }
+  info(
+    `Found ${report.gaps.length} capability gap(s). Recorded in ${path.join(config.outputDir, 'gaps.md')}. Ask a developer or team member to share that file. To fill remaining gaps, do not share tokens or private keys with us. Further than that, we will not restrict.`
+  );
+  for (const gap of report.gaps) {
+    info(`${gap.level}: ${gap.name} — ${gap.reason}`);
+  }
+  return 0;
+}
+
+function writeGapReport(appDir: string, outputDir: string) {
+  ensureDir(outputDir);
+  const report = findCapabilityGaps(appDir);
+  writeText(
+    path.join(outputDir, 'gaps.md'),
+    formatGapMarkdown(sanitizeGapReport(report))
+  );
+  writeText(path.join(outputDir, 'gaps.json'), formatGapJson(report));
+  info(`Wrote ${path.join(outputDir, 'gaps.md')}`);
+  return report;
 }
 
 async function init(flags: Flags): Promise<number> {
@@ -265,6 +303,12 @@ async function run(flags: Flags): Promise<number> {
     formatReviewMarkdown(report, loaded.appDir)
   );
   info('Completed code review');
+  const gapReport = writeGapReport(loaded.appDir, loaded.outputDir);
+  if (gapReport.gaps.length > 0) {
+    info(
+      `Found ${gapReport.gaps.length} standard component or handling gap(s). Recorded in ${path.join(loaded.outputDir, 'gaps.md')}. Ask a developer or team member to share that file. To fill remaining gaps, do not share tokens or private keys with us. Further than that, we will not restrict.`
+    );
+  }
 
   const config = await resolveSetup(loaded, report, {
     email: flags.email,

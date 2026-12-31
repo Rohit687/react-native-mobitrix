@@ -2,6 +2,8 @@
 
 Share **this single file** with any AI model to convert existing tests into the format `react-native-mobitrix` can run.
 
+For setup, config, Jira conversion, and gap reports, also share `AGENTS.md` and `skills/mobitrix-e2e/SKILL.md`.
+
 Mobitrix does not call an AI API. The model reads this file and writes `*.mobitrix.json` files.
 
 ## How to use this file with any AI

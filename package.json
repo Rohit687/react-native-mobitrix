@@ -21,6 +21,8 @@
     "bin",
     "docs",
     "native",
+    "skills",
+    "AGENTS.md",
     "!**/__tests__",
     "!**/__fixtures__",
     "!**/__mocks__",
