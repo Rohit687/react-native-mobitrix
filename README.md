@@ -4,7 +4,7 @@
 [![license](https://img.shields.io/npm/l/react-native-mobitrix.svg)](LICENSE)
 ![platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20Android-blue)
 
-End-to-end testing CLI for React Native apps on **iOS and Android**. Mobitrix reviews the app source, uses your `testID` values, asks for any missing IDs or login credentials in the terminal, generates negative and positive cases, boots a simulator/emulator, and runs the flows.
+End-to-end testing CLI for React Native apps on **iOS and Android**. Mobitrix reviews the app source, uses your `testID` values, asks for any missing IDs or login credentials in the terminal, generates negative and positive cases, and runs the flows on a simulator, emulator, or a connected physical phone.
 
 The runner is built in. It uses `adb` / UIAutomator on Android and a bundled XCUITest driver on iOS. No Detox, Maestro, or Appium install is required.
 
@@ -13,8 +13,8 @@ Mobitrix does not call an AI API. Share [`docs/TEST_CASE_SPEC.md`](docs/TEST_CAS
 ## Requirements
 
 - Node 22.11+
-- Xcode and an iOS Simulator for iOS runs
-- Android SDK, `adb`, and an emulator or device for Android runs
+- Xcode and an iOS Simulator, or a physical iPhone with Developer Mode enabled
+- Android SDK, `adb`, and an emulator or a physical device with USB debugging
 - A debug React Native app whose controls have `testID`
 
 ## Installation
@@ -37,6 +37,7 @@ yarn add -D react-native-mobitrix
 npx mobitrix init --app .
 npx mobitrix generate --app .
 npx mobitrix run --app . --ios --android
+npx mobitrix run --app . --ios --android --device
 ```
 
 A simple login app only needs these IDs:
@@ -65,6 +66,7 @@ npx mobitrix doctor
 npx mobitrix init --app .
 npx mobitrix review --app .
 npx mobitrix run --app . --ios --android
+npx mobitrix run --app . --ios --android --device
 ```
 
 If `e2e/*.mobitrix.json` files exist, Mobitrix runs them. If only foreign tests exist, it converts them. If no tests exist, it reviews the code and generates cases.
@@ -100,15 +102,19 @@ Full spec and conversion guide: [`docs/TEST_CASE_SPEC.md`](docs/TEST_CASE_SPEC.m
 
 | Command | Purpose |
 |---|---|
-| `mobitrix doctor` | Print environment info |
+| `mobitrix doctor` | Print environment info and connected devices |
 | `mobitrix spec` | Print the path to the test case spec |
 | `mobitrix init --app <dir>` | Ask for one or more login accounts, missing `testID`s, then write config |
 | `mobitrix review --app <dir>` | Scan source for screens, flows, and `testID`s |
 | `mobitrix generate --app <dir>` | Create negative and positive Mobitrix cases |
 | `mobitrix convert --app <dir>` | Convert Maestro, Detox, Appium, Cucumber, Jest files |
-| `mobitrix run --app <dir> [--ios] [--android]` | Review, prepare tests, launch apps, run E2E |
+| `mobitrix run --app <dir> [--ios] [--android] [--device]` | Review, prepare tests, launch apps, run E2E |
 
-Useful flags: `--email`, `--password`, `--yes`.
+Useful flags: `--email`, `--password`, `--yes`, `--device`, `--simulator`, `--udid`, `--serial`.
+
+If a phone is connected, `mobitrix run` uses that physical device. Pass `--simulator` to keep using a simulator or emulator. Pass `--device` to fail when no phone is connected.
+
+Physical iPhone runs need the phone unlocked, trusted, and on the same Wi-Fi as the Mac so the debug build can reach Metro. Android physical devices use `adb reverse` over USB.
 
 ## Config
 
@@ -134,7 +140,11 @@ Create `mobitrix.config.json` in the app:
     "loginError": "login-error",
     "homeScreen": "home-screen"
   },
-  "ios": { "bundleId": "com.example.app", "simulator": "iPhone 17 Pro" },
+  "ios": {
+    "bundleId": "com.example.app",
+    "simulator": "iPhone 17 Pro",
+    "developmentTeam": "ABCDE12345"
+  },
   "android": { "packageName": "com.example.app", "activity": ".MainActivity" }
 }
 ```
@@ -163,6 +173,7 @@ yarn
 yarn example ios
 yarn example android
 yarn mobitrix run --app example --ios --android --yes
+yarn mobitrix run --app example --ios --android --device --yes
 ```
 
 Demo logins:

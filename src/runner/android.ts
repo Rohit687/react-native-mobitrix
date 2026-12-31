@@ -1,23 +1,57 @@
 import { spawn } from 'node:child_process';
 import { runCommand, runOrThrow, sleep } from './exec';
-import type { UiNode } from '../types';
+import type { DeviceTarget, UiNode } from '../types';
 
 const ADB = process.env.ADB ?? 'adb';
 
-export async function androidDevices(): Promise<string[]> {
-  const { stdout } = await runCommand(ADB, ['devices']);
+let activeSerial = '';
+
+export type AndroidDevice = {
+  serial: string;
+  kind: DeviceTarget;
+};
+
+export function parseAdbDevices(stdout: string): AndroidDevice[] {
   return stdout
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line.endsWith('\tdevice') || line.endsWith(' device'))
     .map((line) => line.split(/\s+/)[0] ?? '')
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((serial) => ({
+      serial,
+      kind: isEmulatorSerial(serial) ? 'emulator' : 'device',
+    }));
 }
 
-export async function ensureAndroidDevice(avd?: string): Promise<string> {
+export function isEmulatorSerial(serial: string): boolean {
+  return serial.startsWith('emulator-');
+}
+
+export async function androidDevices(): Promise<AndroidDevice[]> {
+  const { stdout } = await runCommand(ADB, ['devices']);
+  return parseAdbDevices(stdout);
+}
+
+export async function ensureAndroidDevice(options: {
+  avd?: string;
+  serial?: string;
+  target?: DeviceTarget | 'auto';
+}): Promise<AndroidDevice> {
+  const target = options.target ?? 'auto';
   const existing = await androidDevices();
-  if (existing[0]) {
-    return existing[0];
+  const selected = pickAndroidDevice(existing, options.serial, target);
+  if (selected) {
+    activeSerial = selected.serial;
+    return selected;
+  }
+  if (target === 'device') {
+    throw new Error(
+      'No physical Android device is connected. Enable USB debugging, unlock the phone, and reconnect it.'
+    );
+  }
+  if (options.serial) {
+    throw new Error(`Android device ${options.serial} is not connected.`);
   }
 
   const emulatorBin =
@@ -29,7 +63,8 @@ export async function ensureAndroidDevice(avd?: string): Promise<string> {
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
-  const chosen = avd && avds.includes(avd) ? avd : avds[0];
+  const chosen =
+    options.avd && avds.includes(options.avd) ? options.avd : avds[0];
   if (!chosen) {
     throw new Error('No Android emulator or device is available.');
   }
@@ -44,10 +79,36 @@ export async function ensureAndroidDevice(avd?: string): Promise<string> {
   ]);
   await waitForAndroidBoot();
   const devices = await androidDevices();
-  if (!devices[0]) {
+  const emulator = devices.find((device) => device.kind === 'emulator');
+  if (!emulator) {
     throw new Error('Android emulator started but no device became ready.');
   }
-  return devices[0];
+  activeSerial = emulator.serial;
+  return emulator;
+}
+
+export function pickAndroidDevice(
+  devices: AndroidDevice[],
+  serial: string | undefined,
+  target: DeviceTarget | 'auto'
+): AndroidDevice | undefined {
+  if (serial) {
+    return devices.find((device) => device.serial === serial);
+  }
+  if (target === 'device') {
+    return devices.find((device) => device.kind === 'device');
+  }
+  if (target === 'emulator') {
+    return devices.find((device) => device.kind === 'emulator');
+  }
+  return (
+    devices.find((device) => device.kind === 'device') ??
+    devices.find((device) => device.kind === 'emulator')
+  );
+}
+
+export async function reverseAndroidPort(port: number): Promise<void> {
+  await runCommand(ADB, adbArgs(['reverse', `tcp:${port}`, `tcp:${port}`]));
 }
 
 export async function launchAndroidApp(
@@ -59,27 +120,33 @@ export async function launchAndroidApp(
     : activity.includes('/')
       ? activity
       : `${packageName}/${activity}`;
-  await runOrThrow(ADB, ['shell', 'am', 'force-stop', packageName]);
-  await runOrThrow(ADB, [
-    'shell',
-    'am',
-    'start',
-    '-n',
-    component,
-    '-a',
-    'android.intent.action.MAIN',
-    '-c',
-    'android.intent.category.LAUNCHER',
-  ]);
+  await runOrThrow(ADB, adbArgs(['shell', 'am', 'force-stop', packageName]));
+  await runOrThrow(
+    ADB,
+    adbArgs([
+      'shell',
+      'am',
+      'start',
+      '-n',
+      component,
+      '-a',
+      'android.intent.action.MAIN',
+      '-c',
+      'android.intent.category.LAUNCHER',
+    ])
+  );
   await sleep(1500);
 }
 
 export async function dumpAndroidTree(): Promise<UiNode[]> {
   let xml = await dumpAndroidXml();
   if (xml.includes("isn't responding") || xml.includes('aerr_wait')) {
-    await runCommand(ADB, ['shell', 'input', 'keyevent', 'KEYCODE_BACK']);
+    await runCommand(
+      ADB,
+      adbArgs(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
+    );
     await sleep(400);
-    await runCommand(ADB, ['shell', 'input', 'tap', '540', '1400']);
+    await runCommand(ADB, adbArgs(['shell', 'input', 'tap', '540', '1400']));
     await sleep(600);
     xml = await dumpAndroidXml();
   }
@@ -87,17 +154,14 @@ export async function dumpAndroidTree(): Promise<UiNode[]> {
 }
 
 async function dumpAndroidXml(): Promise<string> {
-  await runCommand(ADB, [
-    'shell',
-    'uiautomator',
-    'dump',
-    '/sdcard/mobitrix.xml',
-  ]);
-  const { stdout } = await runCommand(ADB, [
-    'shell',
-    'cat',
-    '/sdcard/mobitrix.xml',
-  ]);
+  await runCommand(
+    ADB,
+    adbArgs(['shell', 'uiautomator', 'dump', '/sdcard/mobitrix.xml'])
+  );
+  const { stdout } = await runCommand(
+    ADB,
+    adbArgs(['shell', 'cat', '/sdcard/mobitrix.xml'])
+  );
   return stdout;
 }
 
@@ -105,22 +169,34 @@ export async function tapAndroid(testID: string): Promise<void> {
   const node = await waitForAndroidNode(testID, 12000);
   const x = Math.round(node.x + node.width / 2);
   const y = Math.round(node.y + node.height / 2);
-  await runOrThrow(ADB, ['shell', 'input', 'tap', String(x), String(y)]);
+  await runOrThrow(
+    ADB,
+    adbArgs(['shell', 'input', 'tap', String(x), String(y)])
+  );
   await sleep(250);
 }
 
 export async function typeAndroid(testID: string, text: string): Promise<void> {
   await tapAndroid(testID);
   await clearAndroid(testID);
-  await runOrThrow(ADB, ['shell', 'input', 'text', escapeAndroidText(text)]);
+  await runOrThrow(
+    ADB,
+    adbArgs(['shell', 'input', 'text', escapeAndroidText(text)])
+  );
   await sleep(200);
 }
 
 export async function clearAndroid(testID: string): Promise<void> {
   await tapAndroid(testID);
-  await runOrThrow(ADB, ['shell', 'input', 'keyevent', 'KEYCODE_MOVE_END']);
+  await runOrThrow(
+    ADB,
+    adbArgs(['shell', 'input', 'keyevent', 'KEYCODE_MOVE_END'])
+  );
   for (let i = 0; i < 40; i += 1) {
-    await runCommand(ADB, ['shell', 'input', 'keyevent', 'KEYCODE_DEL']);
+    await runCommand(
+      ADB,
+      adbArgs(['shell', 'input', 'keyevent', 'KEYCODE_DEL'])
+    );
   }
 }
 
@@ -139,31 +215,39 @@ export async function scrollAndroid(
     right: [cx - deltaX, cy, cx + deltaX, cy],
   } as const;
   const [x1, y1, x2, y2] = map[direction];
-  await runOrThrow(ADB, [
-    'shell',
-    'input',
-    'swipe',
-    String(x1),
-    String(y1),
-    String(x2),
-    String(y2),
-    '350',
-  ]);
+  await runOrThrow(
+    ADB,
+    adbArgs([
+      'shell',
+      'input',
+      'swipe',
+      String(x1),
+      String(y1),
+      String(x2),
+      String(y2),
+      '350',
+    ])
+  );
   await sleep(300);
 }
 
 export async function backAndroid(): Promise<void> {
-  await runOrThrow(ADB, ['shell', 'input', 'keyevent', 'KEYCODE_BACK']);
+  await runOrThrow(
+    ADB,
+    adbArgs(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
+  );
 }
 
 export async function hideAndroidKeyboard(): Promise<void> {
-  const { stdout } = await runCommand(ADB, [
-    'shell',
-    'dumpsys',
-    'input_method',
-  ]);
+  const { stdout } = await runCommand(
+    ADB,
+    adbArgs(['shell', 'dumpsys', 'input_method'])
+  );
   if (stdout.includes('mInputShown=true')) {
-    await runCommand(ADB, ['shell', 'input', 'keyevent', 'KEYCODE_BACK']);
+    await runCommand(
+      ADB,
+      adbArgs(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
+    );
   }
 }
 
@@ -273,7 +357,7 @@ function escapeAndroidText(text: string): string {
 }
 
 async function screenSize(): Promise<{ width: number; height: number }> {
-  const { stdout } = await runCommand(ADB, ['shell', 'wm', 'size']);
+  const { stdout } = await runCommand(ADB, adbArgs(['shell', 'wm', 'size']));
   const match = stdout.match(/(\d+)x(\d+)/);
   return {
     width: Number(match?.[1] ?? 1080),
@@ -297,6 +381,10 @@ async function waitForAndroidBoot(): Promise<void> {
     await sleep(1000);
   }
   throw new Error('Android emulator did not finish booting.');
+}
+
+function adbArgs(args: string[]): string[] {
+  return activeSerial ? ['-s', activeSerial, ...args] : args;
 }
 
 function spawnDetached(command: string, args: string[]): void {

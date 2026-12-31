@@ -9,9 +9,11 @@ import { idsToVars } from './ids';
 import { loadNativeTests } from './loadTests';
 import { error, info } from './log';
 import { formatReviewMarkdown, reviewProject } from './review';
+import { androidDevices } from './runner/android';
+import { listIosPhysicalDevices, listIosSimulators } from './runner/ios';
 import { runPlatform } from './runner/session';
 import { resolveSetup } from './setup';
-import type { CaseResult, PlatformName } from './types';
+import type { CaseResult, PlatformName, RunTarget } from './types';
 
 type Flags = {
   command: string;
@@ -19,9 +21,13 @@ type Flags = {
   email?: string;
   password?: string;
   name?: string;
+  udid?: string;
+  serial?: string;
   ios: boolean;
   android: boolean;
   skipBuild: boolean;
+  device: boolean;
+  simulator: boolean;
   yes: boolean;
   help: boolean;
 };
@@ -38,17 +44,17 @@ export async function main(argv: string[]): Promise<number> {
       case 'spec':
         return printSpec();
       case 'doctor':
-        return doctor();
+        return await doctor();
       case 'init':
-        return init(flags);
+        return await init(flags);
       case 'review':
         return review(flags);
       case 'generate':
-        return generate(flags);
+        return await generate(flags);
       case 'convert':
         return convert(flags);
       case 'run':
-        return run(flags);
+        return await run(flags);
       default:
         printHelp();
         return 1;
@@ -65,6 +71,8 @@ function parseFlags(argv: string[]): Flags {
     ios: argv.includes('--ios'),
     android: argv.includes('--android'),
     skipBuild: argv.includes('--skip-build'),
+    device: argv.includes('--device'),
+    simulator: argv.includes('--simulator'),
     yes: argv.includes('--yes') || argv.includes('-y'),
     help: argv.includes('--help') || argv.includes('-h'),
   };
@@ -72,6 +80,8 @@ function parseFlags(argv: string[]): Flags {
   flags.email = readFlag(argv, '--email');
   flags.password = readFlag(argv, '--password');
   flags.name = readFlag(argv, '--name');
+  flags.udid = readFlag(argv, '--udid');
+  flags.serial = readFlag(argv, '--serial');
   if (!flags.ios && !flags.android && flags.command === 'run') {
     flags.ios = true;
     flags.android = true;
@@ -98,6 +108,7 @@ Usage:
   mobitrix generate [--app <dir>] [--yes] [--email <value>] [--password <value>]
   mobitrix convert [--app <dir>]
   mobitrix run [--app <dir>] [--ios] [--android] [--skip-build] [--yes]
+               [--device] [--simulator] [--udid <id>] [--serial <id>]
                [--email <value>] [--password <value>]
 
 If a testID is set in mobitrix.config.json, Mobitrix uses it.
@@ -105,6 +116,7 @@ If a testID is missing, Mobitrix asks for it in the terminal.
 Login email and password are read from flags, .env, config, or the terminal.
 Any config key in "values" can be a string or an array. Arrays repeat the matching cases.
 Use a credentials array to log in with account 1, test the app, log out, then repeat for the next account.
+If a phone is connected, Mobitrix runs on that physical device. Use --simulator to force a simulator or emulator, or --device to require a physical phone.
 
 The supported test case format is documented in docs/TEST_CASE_SPEC.md.
 Share that file with any AI model to convert existing tests into Mobitrix JSON.
@@ -123,6 +135,37 @@ function printSpec(): number {
 async function doctor(): Promise<number> {
   info(`Node ${process.version}`);
   info(`cwd ${process.cwd()}`);
+  try {
+    const phones = await listIosPhysicalDevices();
+    const simulators = await listIosSimulators();
+    info(
+      phones.length > 0
+        ? `iOS devices: ${phones.map((device) => `${device.name} (${device.udid})`).join(', ')}`
+        : 'iOS devices: none connected'
+    );
+    const booted = simulators.filter((device) => device.state === 'Booted');
+    info(
+      booted.length > 0
+        ? `iOS simulators booted: ${booted.map((device) => device.name).join(', ')}`
+        : 'iOS simulators booted: none'
+    );
+  } catch (err) {
+    info(
+      `iOS devices: unavailable (${err instanceof Error ? err.message : String(err)})`
+    );
+  }
+  try {
+    const devices = await androidDevices();
+    info(
+      devices.length > 0
+        ? `Android devices: ${devices.map((device) => `${device.serial} [${device.kind}]`).join(', ')}`
+        : 'Android devices: none connected'
+    );
+  } catch (err) {
+    info(
+      `Android devices: unavailable (${err instanceof Error ? err.message : String(err)})`
+    );
+  }
   return 0;
 }
 
@@ -236,6 +279,15 @@ async function run(flags: Flags): Promise<number> {
     info(`Using extra value key(s): ${valueKeys.join(', ')}`);
   }
 
+  if (flags.device && flags.simulator) {
+    throw new Error('Use either --device or --simulator, not both.');
+  }
+  const target: RunTarget = flags.device
+    ? 'device'
+    : flags.simulator
+      ? 'simulator'
+      : 'auto';
+
   const platforms: PlatformName[] = [];
   if (flags.ios) {
     platforms.push('ios');
@@ -256,6 +308,9 @@ async function run(flags: Flags): Promise<number> {
         cases: platformCases,
         vars,
         skipBuild: flags.skipBuild,
+        target,
+        udid: flags.udid,
+        serial: flags.serial,
       }))
     );
   }

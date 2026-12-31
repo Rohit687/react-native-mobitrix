@@ -1,6 +1,6 @@
 {
   "name": "react-native-mobitrix",
-  "version": "1.0.0-stage",
+  "version": "0.0.1",
   "description": "End-to-end testing CLI for React Native iOS and Android apps using testIDs, with code review, test generation, and conversion into Mobitrix JSON cases",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",

@@ -1,15 +1,25 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { RunTarget } from '../types';
 import { runCommand, runOrThrow, sleep, waitFor } from './exec';
+import { UsbMuxForwarder } from './usbmux';
 
 const DRIVER_PORT = 22087;
 
-export async function listIosSimulators(): Promise<
-  Array<{ name: string; udid: string; state: string }>
-> {
+export type IosDevice = {
+  name: string;
+  udid: string;
+  state: string;
+  kind: 'simulator' | 'device';
+};
+
+export type IosTarget = IosDevice;
+
+export async function listIosSimulators(): Promise<IosDevice[]> {
   const { stdout } = await runOrThrow('xcrun', [
     'simctl',
     'list',
@@ -35,54 +45,218 @@ export async function listIosSimulators(): Promise<
       name: device.name,
       udid: device.udid,
       state: device.state,
+      kind: 'simulator' as const,
     }));
+}
+
+export function parseXcdeviceList(stdout: string): IosDevice[] {
+  const parsed = JSON.parse(stdout) as Array<{
+    simulator?: boolean;
+    available?: boolean;
+    platform?: string;
+    identifier?: string;
+    name?: string;
+  }>;
+  return parsed
+    .filter(
+      (device) =>
+        device.simulator !== true &&
+        device.available === true &&
+        device.platform === 'com.apple.platform.iphoneos' &&
+        Boolean(device.identifier)
+    )
+    .map((device) => ({
+      name: device.name ?? device.identifier ?? 'iPhone',
+      udid: device.identifier ?? '',
+      state: 'Connected',
+      kind: 'device' as const,
+    }));
+}
+
+export async function listIosPhysicalDevices(): Promise<IosDevice[]> {
+  const result = await runCommand('xcrun', ['xcdevice', 'list']);
+  if (result.code !== 0 || !result.stdout.trim()) {
+    return [];
+  }
+  try {
+    return parseXcdeviceList(result.stdout);
+  } catch {
+    return [];
+  }
 }
 
 export async function ensureIosSimulator(
   preferredName?: string
 ): Promise<string> {
-  const devices = await listIosSimulators();
-  const booted = devices.find((device) => device.state === 'Booted');
+  const target = await ensureIosTarget({
+    simulator: preferredName,
+    target: 'simulator',
+  });
+  return target.udid;
+}
+
+export async function ensureIosTarget(options: {
+  simulator?: string;
+  udid?: string;
+  deviceName?: string;
+  target?: RunTarget;
+}): Promise<IosTarget> {
+  const target = options.target ?? 'auto';
+  const physical = await listIosPhysicalDevices();
+  const simulators = await listIosSimulators();
+
+  if (options.udid) {
+    const match =
+      physical.find((device) => device.udid === options.udid) ??
+      simulators.find((device) => device.udid === options.udid);
+    if (!match) {
+      throw new Error(`iOS device ${options.udid} is not available.`);
+    }
+    if (match.kind === 'simulator') {
+      return bootSimulator(match);
+    }
+    return match;
+  }
+
+  if (options.deviceName) {
+    const named = physical.find(
+      (device) =>
+        device.name === options.deviceName || device.udid === options.deviceName
+    );
+    if (!named) {
+      throw new Error(
+        `iOS device "${options.deviceName}" is not connected. Unlock it, trust this Mac, and reconnect the cable.`
+      );
+    }
+    return named;
+  }
+
+  if (target === 'device' || target === 'auto') {
+    const phone =
+      physical.find((device) => device.name.toLowerCase().includes('iphone')) ??
+      physical[0];
+    if (phone) {
+      return phone;
+    }
+    if (target === 'device') {
+      throw new Error(
+        'No physical iPhone is available. Unlock the phone, enable Developer Mode, trust this Mac, and connect it with a cable.'
+      );
+    }
+  }
+
+  const booted = simulators.find((device) => device.state === 'Booted');
   if (booted) {
-    return booted.udid;
+    return booted;
   }
   const preferred =
-    devices.find((device) => preferredName && device.name === preferredName) ??
-    devices.find((device) => device.name.includes('iPhone')) ??
-    devices[0];
+    simulators.find(
+      (device) => options.simulator && device.name === options.simulator
+    ) ??
+    simulators.find((device) => device.name.includes('iPhone')) ??
+    simulators[0];
   if (!preferred) {
     throw new Error('No available iOS simulator was found.');
   }
-  await runCommand('xcrun', ['simctl', 'boot', preferred.udid]);
+  return bootSimulator(preferred);
+}
+
+async function bootSimulator(device: IosDevice): Promise<IosDevice> {
+  if (device.state === 'Booted') {
+    return device;
+  }
+  await runCommand('xcrun', ['simctl', 'boot', device.udid]);
   await runCommand('open', ['-a', 'Simulator']);
   await waitFor(async () => {
     const current = await listIosSimulators();
     return current.some(
-      (device) => device.udid === preferred.udid && device.state === 'Booted'
+      (item) => item.udid === device.udid && item.state === 'Booted'
     );
   }, 120000);
-  return preferred.udid;
+  return { ...device, state: 'Booted' };
 }
 
 export async function launchIosApp(
   udid: string,
-  bundleId: string
+  bundleId: string,
+  kind: 'simulator' | 'device' = 'simulator'
 ): Promise<void> {
+  if (kind === 'device') {
+    const metroHost = lanIPv4();
+    await runOrThrow(
+      'xcrun',
+      [
+        'devicectl',
+        'device',
+        'process',
+        'launch',
+        '--device',
+        udid,
+        '--terminate-existing',
+        bundleId,
+      ],
+      metroHost
+        ? { env: { DEVICECTL_CHILD_RCT_METRO_HOST: metroHost } }
+        : undefined
+    );
+    await sleep(1500);
+    return;
+  }
   await runCommand('xcrun', ['simctl', 'terminate', udid, bundleId]);
   await runOrThrow('xcrun', ['simctl', 'launch', udid, bundleId]);
   await sleep(1500);
 }
 
+export async function detectDevelopmentTeam(
+  appDir: string,
+  configured?: string
+): Promise<string | undefined> {
+  if (configured) {
+    return configured;
+  }
+  if (process.env.MOBITRIX_DEVELOPMENT_TEAM) {
+    return process.env.MOBITRIX_DEVELOPMENT_TEAM;
+  }
+  if (process.env.DEVELOPMENT_TEAM) {
+    return process.env.DEVELOPMENT_TEAM;
+  }
+  const fromProject = findTeamInApp(appDir);
+  if (fromProject) {
+    return fromProject;
+  }
+  return findTeamInXcode();
+}
+
+export function lanIPv4(): string | undefined {
+  const interfaces = os.networkInterfaces();
+  for (const entries of Object.values(interfaces)) {
+    for (const entry of entries ?? []) {
+      if (entry.family === 'IPv4' && !entry.internal) {
+        return entry.address;
+      }
+    }
+  }
+  return undefined;
+}
+
 export class IosDriver {
   private process: ChildProcess | undefined;
+  private tunnel: UsbMuxForwarder | undefined;
 
   constructor(
     private readonly udid: string,
     private readonly bundleId: string,
-    private readonly packageRoot: string
+    private readonly packageRoot: string,
+    private readonly kind: 'simulator' | 'device' = 'simulator',
+    private readonly developmentTeam?: string
   ) {}
 
   async start(): Promise<void> {
+    if (this.kind === 'device') {
+      this.tunnel = new UsbMuxForwarder();
+      await this.tunnel.start(this.udid, DRIVER_PORT);
+    }
+
     try {
       const existing = await this.request({ action: 'ping' });
       if (existing.ok === true) {
@@ -98,24 +272,37 @@ export class IosDriver {
     );
     const logPath = path.join(this.packageRoot, 'mobitrix-ios-driver.log');
     const logFd = fs.openSync(logPath, 'w');
-    this.process = spawn(
-      'xcodebuild',
-      [
-        'test',
-        '-project',
-        project,
-        '-scheme',
-        'MobitrixDriver',
-        '-destination',
-        `platform=iOS Simulator,id=${this.udid}`,
-        '-only-testing:MobitrixDriverUITests/MobitrixDriverUITests/testServe',
-        `TEST_RUNNER_MOBITRIX_BUNDLE_ID=${this.bundleId}`,
-        `TEST_RUNNER_MOBITRIX_PORT=${DRIVER_PORT}`,
-      ],
-      {
-        stdio: ['ignore', logFd, logFd],
+    const destination =
+      this.kind === 'device'
+        ? `platform=iOS,id=${this.udid}`
+        : `platform=iOS Simulator,id=${this.udid}`;
+    const args = [
+      'test',
+      '-project',
+      project,
+      '-scheme',
+      'MobitrixDriver',
+      '-destination',
+      destination,
+      '-only-testing:MobitrixDriverUITests/MobitrixDriverUITests/testServe',
+      `TEST_RUNNER_MOBITRIX_BUNDLE_ID=${this.bundleId}`,
+      `TEST_RUNNER_MOBITRIX_PORT=${DRIVER_PORT}`,
+    ];
+    if (this.kind === 'device') {
+      if (!this.developmentTeam) {
+        throw new Error(
+          'iOS device runs need a development team. Set ios.developmentTeam in mobitrix.config.json or MOBITRIX_DEVELOPMENT_TEAM.'
+        );
       }
-    );
+      args.push(
+        '-allowProvisioningUpdates',
+        `DEVELOPMENT_TEAM=${this.developmentTeam}`,
+        'CODE_SIGN_STYLE=Automatic'
+      );
+    }
+    this.process = spawn('xcodebuild', args, {
+      stdio: ['ignore', logFd, logFd],
+    });
 
     await waitFor(
       async () => {
@@ -138,6 +325,7 @@ export class IosDriver {
       // Driver may already be gone.
     }
     this.process?.kill('SIGTERM');
+    await this.tunnel?.stop();
   }
 
   async command(
@@ -200,4 +388,63 @@ export function packageRootFromModule(metaUrl: string): string {
     dir = path.dirname(dir);
   }
   throw new Error('Unable to locate the Mobitrix iOS driver project.');
+}
+
+function findTeamInApp(appDir: string): string | undefined {
+  const iosDir = path.join(appDir, 'ios');
+  if (!fs.existsSync(iosDir)) {
+    return undefined;
+  }
+  const projects = fs
+    .readdirSync(iosDir)
+    .filter((name) => name.endsWith('.xcodeproj'));
+  for (const project of projects) {
+    const pbxproj = path.join(iosDir, project, 'project.pbxproj');
+    if (!fs.existsSync(pbxproj)) {
+      continue;
+    }
+    const match = fs
+      .readFileSync(pbxproj, 'utf8')
+      .match(/DEVELOPMENT_TEAM = ([A-Z0-9]+);/);
+    if (match?.[1]) {
+      return match[1];
+    }
+  }
+  return undefined;
+}
+
+async function findTeamInXcode(): Promise<string | undefined> {
+  const plistPath = path.join(
+    os.homedir(),
+    'Library/Preferences/com.apple.dt.Xcode.plist'
+  );
+  if (!fs.existsSync(plistPath)) {
+    return undefined;
+  }
+  const result = await runCommand('plutil', [
+    '-convert',
+    'xml1',
+    '-o',
+    '-',
+    plistPath,
+  ]);
+  if (result.code !== 0) {
+    return undefined;
+  }
+  const selected = result.stdout.match(
+    /<key>IDEProvisioningTeamManagerLastSelectedTeamID<\/key>\s*<string>([A-Z0-9]+)<\/string>/
+  );
+  if (selected?.[1]) {
+    return selected[1];
+  }
+  const paid = [
+    ...result.stdout.matchAll(
+      /<key>isFreeProvisioningTeam<\/key>\s*<(true|false)\/>[\s\S]{0,120}?<key>teamID<\/key>\s*<string>([A-Z0-9]+)<\/string>/g
+    ),
+  ];
+  const paidTeam = paid.find((match) => match[1] === 'false')?.[2];
+  const any = result.stdout.match(
+    /<key>teamID<\/key>\s*<string>([A-Z0-9]+)<\/string>/
+  );
+  return paidTeam ?? any?.[1];
 }

@@ -1,5 +1,9 @@
 export type PlatformName = 'ios' | 'android';
 
+export type DeviceTarget = 'device' | 'emulator' | 'simulator';
+
+export type RunTarget = DeviceTarget | 'auto';
+
 export type StepAction =
   | 'launch'
   | 'relaunch'
@@ -105,11 +109,15 @@ export type MobitrixConfig = {
     bundleId: string;
     scheme: string;
     simulator?: string;
+    udid?: string;
+    device?: string;
+    developmentTeam?: string;
   };
   android: {
     packageName: string;
     activity: string;
     avd?: string;
+    serial?: string;
   };
 };
 

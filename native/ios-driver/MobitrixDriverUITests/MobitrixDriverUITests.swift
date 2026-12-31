@@ -14,6 +14,7 @@ final class MobitrixDriverUITests: XCTestCase {
 
     let server = DriverServer(app: app, bundleId: bundleId, port: port)
     try server.start()
+    acceptLocalNetworkPrompt()
 
     let deadline = Date().addingTimeInterval(60 * 45)
     while Date() < deadline && !server.shouldStop {
@@ -223,6 +224,14 @@ final class DriverServer {
   private func json(_ object: [String: Any], status: Int = 200) -> HTTPResponse {
     let data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data("{}".utf8)
     return HTTPResponse(status: status, body: data)
+  }
+}
+
+private func acceptLocalNetworkPrompt() {
+  let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+  let allow = springboard.buttons["Allow"]
+  if allow.waitForExistence(timeout: 3) {
+    allow.tap()
   }
 }
 
