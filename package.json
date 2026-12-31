@@ -5,7 +5,7 @@
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
   "bin": {
-    "testrix": "./bin/testrix.mjs"
+    "testrix": "bin/testrix.js"
   },
   "exports": {
     ".": {
@@ -33,7 +33,7 @@
     "typecheck": "tsc",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
     "test": "jest",
-    "testrix": "bob build && node ./bin/testrix.mjs"
+    "testrix": "bob build && node ./bin/testrix.js"
   },
   "keywords": [
     "react-native",
