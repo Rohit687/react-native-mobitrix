@@ -4,26 +4,172 @@
 [![license](https://img.shields.io/npm/l/react-native-mobitrix.svg)](LICENSE)
 ![platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20Android-blue)
 
-End-to-end testing CLI for React Native apps on **iOS and Android**. Mobitrix reviews the app source, uses your `testID` values, asks for any missing IDs or login credentials in the terminal, generates negative and positive cases, and runs the flows on a simulator, emulator, or a connected physical phone.
+Mobitrix tests a React Native app the way a person would: it opens the app, taps buttons, types into fields, and checks that the right screens appear.
 
-The runner is built in. It uses `adb` / UIAutomator on Android and a bundled XCUITest driver on iOS. No Detox, Maestro, or Appium install is required.
+You do **not** add this package to CocoaPods, Gradle, or the app’s native iOS/Android folders. You install it with npm or yarn, give the important buttons and fields a name, then run a few commands.
 
-Mobitrix does not call an AI API. Share [`docs/TEST_CASE_SPEC.md`](docs/TEST_CASE_SPEC.md) with any AI model to convert existing tests into the supported JSON style. That single file is the full test case and conversion spec.
+This README is written so a developer, QA tester, or non-technical teammate can follow it with a little help on the first run.
 
-## Requirements
+## What you need
 
-- Node 22.11+
-- Xcode and an iOS Simulator, or a physical iPhone with Developer Mode enabled
-- Android SDK, `adb`, and an emulator or a physical device with USB debugging
-- A debug React Native app whose controls have `testID`
+- A Mac, if you want to test iPhone / iOS
+- Node.js 22.11 or newer ([download Node](https://nodejs.org/))
+- Your React Native app already created and able to run
+- For iPhone testing: Xcode, plus either the iOS Simulator or a real iPhone
+- For Android testing: Android Studio, plus either an emulator or a real Android phone
+- A debug build of the app (the normal development build, not a store build)
 
-## Installation
+Check Node:
+
+```sh
+node -v
+```
+
+## Add Mobitrix to a new project
+
+Do these steps in the **root folder of your React Native app** (the folder that contains `package.json`).
+
+### Step 1. Open the app folder
+
+In Terminal:
+
+```sh
+cd path/to/your-app
+```
+
+Replace `path/to/your-app` with your real folder, for example `cd ~/Projects/MyShopApp`.
+
+### Step 2. Install the package
 
 ```sh
 npm install --save-dev react-native-mobitrix
-# or
+```
+
+Or, if the project uses Yarn:
+
+```sh
 yarn add -D react-native-mobitrix
 ```
+
+That is the full install. Do not run `pod install` for Mobitrix. Do not copy files into `ios/` or `android/`.
+
+### Step 3. Name the important controls
+
+Mobitrix finds buttons and fields by a name called `testID`. Ask the developer to add a `testID` to:
+
+1. Login email field
+2. Login password field
+3. Login button
+4. The first screen that appears after a successful login
+
+Example:
+
+```tsx
+<TextInput testID="login-email" accessibilityLabel="login-email" />
+<TextInput testID="login-password" accessibilityLabel="login-password" />
+<Pressable testID="login-submit" accessibilityLabel="login-submit" />
+<View testID="home-screen" />
+```
+
+On Android, set `accessibilityLabel` to the **same** value as `testID`.
+
+Use short names with dashes, such as `login-email`. Keep the same name on iOS and Android.
+
+### Step 4. Let Mobitrix set itself up
+
+```sh
+npx mobitrix init --app .
+```
+
+Mobitrix will ask simple questions in the terminal:
+
+- login email
+- login password
+- any missing `testID` names
+
+Press Enter to accept a suggested value. If you have a second test account, you can add it when asked.
+
+This creates `mobitrix.config.json` in the app folder.
+
+### Step 5. Create the tests
+
+```sh
+npx mobitrix generate --app .
+```
+
+Mobitrix writes test files into the `e2e/` folder. You do not need to write these files by hand for a first run.
+
+### Step 6. Start a simulator, emulator, or phone
+
+Pick one:
+
+- **iPhone Simulator:** open Xcode once, or just let Mobitrix start a simulator
+- **Android emulator:** start it from Android Studio
+- **Real iPhone:** unlock the phone, tap Trust, turn on Developer Mode, connect the cable, and keep the phone on the same Wi-Fi as the Mac
+- **Real Android phone:** turn on USB debugging, connect the cable, and allow the computer
+
+### Step 7. Run the tests
+
+Simulator / emulator:
+
+```sh
+npx mobitrix run --app . --ios --android --yes
+```
+
+Real phone:
+
+```sh
+npx mobitrix run --app . --ios --android --device --yes
+```
+
+Leave the terminal open. Mobitrix will build the app if needed, open it, and run the flows.
+
+When it finishes, it prints how many tests passed and failed. A full report is also written to `mobitrix-report/`.
+
+## Short copy-paste version
+
+From the app folder:
+
+```sh
+npm install --save-dev react-native-mobitrix
+npx mobitrix init --app .
+npx mobitrix generate --app .
+npx mobitrix run --app . --ios --android --yes
+```
+
+For a connected phone, use the last command with `--device`.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `command not found: npx` | Install Node.js, then close and reopen Terminal |
+| `No physical iPhone is available` | Unlock the phone, tap Trust, enable Developer Mode, reconnect the cable |
+| Android device not found | Turn on USB debugging and accept the prompt on the phone |
+| Login test fails | Check the email/password, and check that the login `testID`s match the app |
+| Android cannot find a button | Add `accessibilityLabel` with the same value as `testID` |
+| iPhone cannot load the app | Keep the iPhone and Mac on the same Wi-Fi |
+
+You can also run:
+
+```sh
+npx mobitrix doctor
+```
+
+This prints whether a phone or simulator is connected.
+
+## What Mobitrix does for you
+
+- Reviews the app source
+- Uses your `testID` values
+- Asks for missing IDs or login details in the terminal
+- Creates negative and positive login tests
+- Runs the flows on iOS and Android
+- Can use a simulator, emulator, or a real phone
+
+The runner is built in. It uses `adb` / UIAutomator on Android and a bundled XCUITest driver on iOS. No Detox, Maestro, or Appium install is required.
+
+Mobitrix does not call an AI API. Share [`docs/TEST_CASE_SPEC.md`](docs/TEST_CASE_SPEC.md) with any AI model to convert existing tests into the supported JSON style.
 
 ## Use in another project
 
@@ -118,7 +264,7 @@ Physical iPhone runs need the phone unlocked, trusted, and on the same Wi-Fi as 
 
 ## Config
 
-Create `mobitrix.config.json` in the app:
+`npx mobitrix init --app .` creates this file for you. You can also edit `mobitrix.config.json` in the app:
 
 ```json
 {
