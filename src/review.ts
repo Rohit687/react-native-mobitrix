@@ -126,7 +126,7 @@ export function formatReviewMarkdown(
   appDir: string
 ): string {
   const lines = [
-    '# Testrix code review',
+    '# Mobitrix code review',
     '',
     `App directory: \`${appDir}\``,
     `Files scanned: ${report.filesScanned}`,

@@ -1,0 +1,18 @@
+{
+  "name": "Register rejects password mismatch",
+  "steps": [
+    { "action": "launch" },
+    { "action": "waitFor", "testID": "splash-continue", "timeoutMs": 25000 },
+    { "action": "tap", "testID": "splash-continue" },
+    { "action": "tap", "testID": "onboarding-skip" },
+    { "action": "tap", "testID": "login-go-register" },
+    { "action": "waitFor", "testID": "register-screen" },
+    { "action": "type", "testID": "register-name", "text": "${MOBITRIX_NAME}" },
+    { "action": "type", "testID": "register-email", "text": "mismatch.user+mobitrix@example.com" },
+    { "action": "type", "testID": "register-password", "text": "${MOBITRIX_PASSWORD}" },
+    { "action": "type", "testID": "register-confirm", "text": "${MOBITRIX_WRONG_PASSWORD}" },
+    { "action": "hideKeyboard" },
+    { "action": "tap", "testID": "register-submit" },
+    { "action": "expectVisible", "testID": "register-error" }
+  ]
+}

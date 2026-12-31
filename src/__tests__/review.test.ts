@@ -20,5 +20,6 @@ test('generates login and scroll cases from the example app', () => {
   expect(cases.some((item) => item.name.includes('Login with email'))).toBe(
     true
   );
+  expect(cases.some((item) => item.name.includes('wrong password'))).toBe(true);
   expect(cases.some((item) => item.name.includes('Scroll'))).toBe(true);
 });

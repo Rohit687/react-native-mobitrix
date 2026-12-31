@@ -94,9 +94,9 @@ export class IosDriver {
 
     const project = path.join(
       this.packageRoot,
-      'native/ios-driver/TestrixDriver.xcodeproj'
+      'native/ios-driver/MobitrixDriver.xcodeproj'
     );
-    const logPath = path.join(this.packageRoot, 'testrix-ios-driver.log');
+    const logPath = path.join(this.packageRoot, 'mobitrix-ios-driver.log');
     const logFd = fs.openSync(logPath, 'w');
     this.process = spawn(
       'xcodebuild',
@@ -105,12 +105,12 @@ export class IosDriver {
         '-project',
         project,
         '-scheme',
-        'TestrixDriver',
+        'MobitrixDriver',
         '-destination',
         `platform=iOS Simulator,id=${this.udid}`,
-        '-only-testing:TestrixDriverUITests/TestrixDriverUITests/testServe',
-        `TEST_RUNNER_TESTRIX_BUNDLE_ID=${this.bundleId}`,
-        `TEST_RUNNER_TESTRIX_PORT=${DRIVER_PORT}`,
+        '-only-testing:MobitrixDriverUITests/MobitrixDriverUITests/testServe',
+        `TEST_RUNNER_MOBITRIX_BUNDLE_ID=${this.bundleId}`,
+        `TEST_RUNNER_MOBITRIX_PORT=${DRIVER_PORT}`,
       ],
       {
         stdio: ['ignore', logFd, logFd],
@@ -191,11 +191,13 @@ export function packageRootFromModule(metaUrl: string): string {
   let dir = path.dirname(fileURLToPath(metaUrl));
   while (dir !== path.dirname(dir)) {
     if (
-      fs.existsSync(path.join(dir, 'native/ios-driver/TestrixDriver.xcodeproj'))
+      fs.existsSync(
+        path.join(dir, 'native/ios-driver/MobitrixDriver.xcodeproj')
+      )
     ) {
       return dir;
     }
     dir = path.dirname(dir);
   }
-  throw new Error('Unable to locate the Testrix iOS driver project.');
+  throw new Error('Unable to locate the Mobitrix iOS driver project.');
 }

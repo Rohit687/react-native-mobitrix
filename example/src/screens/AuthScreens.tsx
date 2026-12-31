@@ -14,7 +14,7 @@ import { colors } from '../theme';
 export function SplashScreen({ onDone }: { onDone: () => void }) {
   return (
     <Screen testID="splash-screen">
-      <Title>Testrix Example</Title>
+      <Title>Mobitrix Example</Title>
       <Body>End-to-end demo with login, register, tabs, forms, and lists.</Body>
       <Button testID="splash-continue" title="Continue" onPress={onDone} />
     </Screen>

@@ -4,18 +4,25 @@ import { loadConfig } from './config';
 import { convertTests } from './convert';
 import { ensureDir, writeText } from './fsutil';
 import { generateTests, writeGeneratedTests } from './generate';
+import { primaryCredential } from './credentials';
+import { idsToVars } from './ids';
 import { loadNativeTests } from './loadTests';
 import { error, info } from './log';
 import { formatReviewMarkdown, reviewProject } from './review';
 import { runPlatform } from './runner/session';
+import { resolveSetup } from './setup';
 import type { CaseResult, PlatformName } from './types';
 
 type Flags = {
   command: string;
   app?: string;
+  email?: string;
+  password?: string;
+  name?: string;
   ios: boolean;
   android: boolean;
   skipBuild: boolean;
+  yes: boolean;
   help: boolean;
 };
 
@@ -32,6 +39,8 @@ export async function main(argv: string[]): Promise<number> {
         return printSpec();
       case 'doctor':
         return doctor();
+      case 'init':
+        return init(flags);
       case 'review':
         return review(flags);
       case 'generate':
@@ -56,12 +65,13 @@ function parseFlags(argv: string[]): Flags {
     ios: argv.includes('--ios'),
     android: argv.includes('--android'),
     skipBuild: argv.includes('--skip-build'),
+    yes: argv.includes('--yes') || argv.includes('-y'),
     help: argv.includes('--help') || argv.includes('-h'),
   };
-  const appIndex = argv.findIndex((item) => item === '--app');
-  if (appIndex >= 0) {
-    flags.app = argv[appIndex + 1];
-  }
+  flags.app = readFlag(argv, '--app');
+  flags.email = readFlag(argv, '--email');
+  flags.password = readFlag(argv, '--password');
+  flags.name = readFlag(argv, '--name');
   if (!flags.ios && !flags.android && flags.command === 'run') {
     flags.ios = true;
     flags.android = true;
@@ -69,19 +79,35 @@ function parseFlags(argv: string[]): Flags {
   return flags;
 }
 
+function readFlag(argv: string[], name: string): string | undefined {
+  const index = argv.findIndex((item) => item === name);
+  if (index >= 0) {
+    return argv[index + 1];
+  }
+  return undefined;
+}
+
 function printHelp(): void {
-  console.log(`testrix — React Native end-to-end testing
+  console.log(`mobitrix — React Native end-to-end testing
 
 Usage:
-  testrix doctor
-  testrix spec
-  testrix review [--app <dir>]
-  testrix generate [--app <dir>]
-  testrix convert [--app <dir>]
-  testrix run [--app <dir>] [--ios] [--android] [--skip-build]
+  mobitrix doctor
+  mobitrix spec
+  mobitrix init [--app <dir>] [--yes]
+  mobitrix review [--app <dir>]
+  mobitrix generate [--app <dir>] [--yes] [--email <value>] [--password <value>]
+  mobitrix convert [--app <dir>]
+  mobitrix run [--app <dir>] [--ios] [--android] [--skip-build] [--yes]
+               [--email <value>] [--password <value>]
+
+If a testID is set in mobitrix.config.json, Mobitrix uses it.
+If a testID is missing, Mobitrix asks for it in the terminal.
+Login email and password are read from flags, .env, config, or the terminal.
+Any config key in "values" can be a string or an array. Arrays repeat the matching cases.
+Use a credentials array to log in with account 1, test the app, log out, then repeat for the next account.
 
 The supported test case format is documented in docs/TEST_CASE_SPEC.md.
-Share that file with any AI model to convert existing tests into Testrix JSON.
+Share that file with any AI model to convert existing tests into Mobitrix JSON.
 `);
 }
 
@@ -113,9 +139,32 @@ function review(flags: Flags): number {
   return report.findings.some((finding) => finding.level === 'error') ? 1 : 0;
 }
 
-function generate(flags: Flags): number {
+async function init(flags: Flags): Promise<number> {
   const config = loadConfig(process.cwd(), flags.app);
   const report = reviewProject(config.appDir);
+  await resolveSetup(config, report, {
+    email: flags.email,
+    password: flags.password,
+    name: flags.name,
+    yes: flags.yes,
+    persist: true,
+    askIds: true,
+  });
+  info(
+    'Setup complete. Next: npx mobitrix generate --app . && npx mobitrix run --app .'
+  );
+  return 0;
+}
+
+async function generate(flags: Flags): Promise<number> {
+  const loaded = loadConfig(process.cwd(), flags.app);
+  const report = reviewProject(loaded.appDir);
+  const config = await resolveSetup(loaded, report, {
+    email: flags.email,
+    password: flags.password,
+    name: flags.name,
+    yes: flags.yes,
+  });
   const cases = generateTests(config, report);
   const files = writeGeneratedTests(config, cases);
   info(`Generated ${files.length} test case(s) in ${config.testsDir}`);
@@ -131,19 +180,26 @@ function convert(flags: Flags): number {
 }
 
 async function run(flags: Flags): Promise<number> {
-  const config = loadConfig(process.cwd(), flags.app);
-  ensureDir(config.outputDir);
+  const loaded = loadConfig(process.cwd(), flags.app);
+  ensureDir(loaded.outputDir);
 
-  const report = reviewProject(config.appDir);
+  const report = reviewProject(loaded.appDir);
   writeText(
-    path.join(config.outputDir, 'review.md'),
-    formatReviewMarkdown(report, config.appDir)
+    path.join(loaded.outputDir, 'review.md'),
+    formatReviewMarkdown(report, loaded.appDir)
   );
   info('Completed code review');
 
+  const config = await resolveSetup(loaded, report, {
+    email: flags.email,
+    password: flags.password,
+    name: flags.name,
+    yes: flags.yes,
+  });
+
   let cases = loadNativeTests(config.testsDir);
   if (cases.length === 0) {
-    info('No Testrix cases found. Converting existing tests if present.');
+    info('No Mobitrix cases found. Converting existing tests if present.');
     const converted = convertTests(
       config.appDir,
       path.join(config.testsDir, 'converted')
@@ -151,16 +207,34 @@ async function run(flags: Flags): Promise<number> {
     cases = converted.map((item) => item.testCase);
   }
   if (cases.length === 0) {
-    info('No test cases found. Generating Testrix cases from the code review.');
+    info(
+      'No test cases found. Generating Mobitrix cases from the code review.'
+    );
     cases = generateTests(config, report);
     writeGeneratedTests(config, cases);
   }
 
+  const primary = primaryCredential(config.credentials);
   const vars = {
-    TESTRIX_EMAIL: config.credentials.email,
-    TESTRIX_PASSWORD: config.credentials.password,
-    TESTRIX_NAME: config.credentials.name,
+    MOBITRIX_EMAIL: primary.email,
+    MOBITRIX_PASSWORD: primary.password,
+    MOBITRIX_NAME: primary.name,
+    MOBITRIX_INVALID_EMAIL: 'not-an-email',
+    MOBITRIX_UNKNOWN_EMAIL: 'unknown.user@example.com',
+    MOBITRIX_WRONG_PASSWORD: `${primary.password || 'password'}-wrong`,
+    ...idsToVars(config.ids),
   };
+  if (config.credentials.length > 0) {
+    info(
+      `Using ${config.credentials.length} login account(s): ${config.credentials
+        .map((item) => item.email)
+        .join(', ')}`
+    );
+  }
+  const valueKeys = Object.keys(config.values);
+  if (valueKeys.length > 0) {
+    info(`Using extra value key(s): ${valueKeys.join(', ')}`);
+  }
 
   const platforms: PlatformName[] = [];
   if (flags.ios) {

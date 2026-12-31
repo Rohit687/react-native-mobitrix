@@ -11,7 +11,7 @@ export function loadNativeTests(testsDir: string): TestCase[] {
   }
   return fs
     .readdirSync(testsDir)
-    .filter((name) => name.endsWith('.testrix.json'))
+    .filter((name) => name.endsWith('.mobitrix.json'))
     .sort()
     .map((name) => {
       const file = path.join(testsDir, name);
@@ -30,7 +30,7 @@ export function findForeignTests(appDir: string): string[] {
     '.json',
   ]).filter((file) => {
     const base = path.basename(file);
-    if (base.endsWith('.testrix.json') || base === 'testrix.config.json') {
+    if (base.endsWith('.mobitrix.json') || base === 'mobitrix.config.json') {
       return false;
     }
     return (

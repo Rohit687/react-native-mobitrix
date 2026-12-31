@@ -1,11 +1,11 @@
 import { parseTestCase } from '../parse';
 
-test('parses a valid Testrix case', () => {
+test('parses a valid Mobitrix case', () => {
   const parsed = parseTestCase({
     name: 'Login',
     steps: [
       { action: 'launch' },
-      { action: 'type', testID: 'login-email', text: '${TESTRIX_EMAIL}' },
+      { action: 'type', testID: 'login-email', text: '${MOBITRIX_EMAIL}' },
     ],
   });
   expect(parsed.steps).toHaveLength(2);

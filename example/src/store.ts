@@ -1,11 +1,23 @@
-import { DEMO_EMAIL, DEMO_PASSWORD, type User } from './data';
+import {
+  DEMO_EMAIL,
+  DEMO_PASSWORD,
+  QA_EMAIL,
+  QA_PASSWORD,
+  type User,
+} from './data';
 
 const users: User[] = [
   {
-    name: 'Testrix Demo',
+    name: 'Mobitrix Demo',
     email: DEMO_EMAIL,
     password: DEMO_PASSWORD,
     bio: 'Demo account for end-to-end tests.',
+  },
+  {
+    name: 'Mobitrix QA',
+    email: QA_EMAIL,
+    password: QA_PASSWORD,
+    bio: 'Second demo account for multi-login tests.',
   },
 ];
 

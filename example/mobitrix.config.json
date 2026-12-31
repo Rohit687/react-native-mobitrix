@@ -1,0 +1,79 @@
+{
+  "appDir": ".",
+  "testsDir": "e2e",
+  "outputDir": "mobitrix-report",
+  "metroPort": 8081,
+  "credentials": [
+    {
+      "email": "demo@mobitrix.app",
+      "password": "Password123!",
+      "name": "Mobitrix Demo"
+    },
+    {
+      "email": "qa@mobitrix.app",
+      "password": "Password123!",
+      "name": "Mobitrix QA"
+    }
+  ],
+  "values": {
+    "search": ["react", "login"],
+    "bio": ["Updated by Mobitrix", "QA profile"]
+  },
+  "ids": {
+    "splashScreen": "splash-screen",
+    "splashContinue": "splash-continue",
+    "onboardingScreen": "onboarding-screen",
+    "onboardingSkip": "onboarding-skip",
+    "onboardingNext": "onboarding-next",
+    "loginScreen": "login-screen",
+    "loginEmail": "login-email",
+    "loginPassword": "login-password",
+    "loginSubmit": "login-submit",
+    "loginError": "login-error",
+    "loginGoRegister": "login-go-register",
+    "loginForgot": "login-forgot",
+    "registerScreen": "register-screen",
+    "registerName": "register-name",
+    "registerEmail": "register-email",
+    "registerPassword": "register-password",
+    "registerConfirm": "register-confirm",
+    "registerSubmit": "register-submit",
+    "registerError": "register-error",
+    "forgotScreen": "forgot-screen",
+    "forgotEmail": "forgot-email",
+    "forgotSubmit": "forgot-submit",
+    "forgotSuccess": "forgot-success",
+    "forgotBack": "forgot-back",
+    "homeScreen": "home-screen",
+    "homeScroll": "home-scroll",
+    "tabHome": "tab-home",
+    "tabSearch": "tab-search",
+    "tabFeed": "tab-feed",
+    "tabProfile": "tab-profile",
+    "tabSettings": "tab-settings",
+    "searchScreen": "search-screen",
+    "searchInput": "search-input",
+    "feedScreen": "feed-screen",
+    "feedList": "feed-list",
+    "profileScreen": "profile-screen",
+    "profileEdit": "profile-edit",
+    "profileLogout": "profile-logout",
+    "editProfileScreen": "edit-profile-screen",
+    "editBio": "edit-bio",
+    "editSave": "edit-save",
+    "settingsScreen": "settings-screen",
+    "settingsNotifications": "settings-notifications",
+    "settingsDark": "settings-dark",
+    "settingsScroll": "settings-scroll"
+  },
+  "ios": {
+    "bundleId": "mobitrix.example",
+    "scheme": "MobitrixExample",
+    "simulator": "iPhone 17 Pro"
+  },
+  "android": {
+    "packageName": "mobitrix.example",
+    "activity": ".MainActivity",
+    "avd": "Pixel_8_API_34"
+  }
+}

@@ -40,6 +40,11 @@ export function parseTestCase(raw: unknown, source = 'test case'): TestCase {
   return {
     name: value.name.trim(),
     platforms,
+    session: typeof value.session === 'boolean' ? value.session : undefined,
+    values:
+      value.values && typeof value.values === 'object'
+        ? (value.values as TestCase['values'])
+        : undefined,
     steps: value.steps.map((step, index) =>
       parseStep(step, `${source} step ${index + 1}`)
     ),

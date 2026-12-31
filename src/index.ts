@@ -1,15 +1,27 @@
 export { loadConfig } from './config';
+export {
+  isSessionCase,
+  normalizeCredentials,
+  planCredentialRuns,
+} from './credentials';
 export { convertByFormat, convertTests } from './convert';
 export { detectFormat } from './convert/detect';
 export { generateTests, writeGeneratedTests } from './generate';
+export { detectIds, resolveIds } from './ids';
 export { parseTestCase, serializeTestCase } from './parse';
 export { formatReviewMarkdown, reviewProject } from './review';
+export { resolveSetup } from './setup';
+export { planValueRuns, zipValueRows } from './values';
 export type {
   CaseResult,
   ConvertResult,
+  Credential,
+  IdMap,
+  IdRole,
   PlatformName,
   ReviewReport,
   TestCase,
   TestStep,
-  TestrixConfig,
+  MobitrixConfig,
+  ValueMap,
 } from './types';

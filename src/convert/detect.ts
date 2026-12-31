@@ -1,12 +1,12 @@
 export type SourceFormat =
-  'testrix' | 'maestro' | 'detox' | 'appium' | 'cucumber' | 'jest' | 'unknown';
+  'mobitrix' | 'maestro' | 'detox' | 'appium' | 'cucumber' | 'jest' | 'unknown';
 
 export function detectFormat(filePath: string, contents: string): SourceFormat {
   const lower = filePath.toLowerCase();
   const text = contents.toLowerCase();
 
-  if (lower.endsWith('.testrix.json')) {
-    return 'testrix';
+  if (lower.endsWith('.mobitrix.json')) {
+    return 'mobitrix';
   }
   if (
     (lower.endsWith('.yaml') || lower.endsWith('.yml')) &&
@@ -39,7 +39,7 @@ export function detectFormat(filePath: string, contents: string): SourceFormat {
     return 'jest';
   }
   if (text.includes('"steps"') && text.includes('"action"')) {
-    return 'testrix';
+    return 'mobitrix';
   }
   return 'unknown';
 }

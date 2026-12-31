@@ -93,7 +93,13 @@ export function interpolate(
   value: string,
   vars: Record<string, string>
 ): string {
-  return value.replace(/\$\{([A-Z0-9_]+)\}/g, (_, name: string) => {
-    return vars[name] ?? process.env[name] ?? '';
+  return value.replace(/\$\{([A-Za-z0-9_]+)\}/g, (_, name: string) => {
+    return (
+      vars[name] ??
+      vars[name.toUpperCase()] ??
+      vars[`MOBITRIX_${name.toUpperCase()}`] ??
+      process.env[name] ??
+      ''
+    );
   });
 }

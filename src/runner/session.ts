@@ -1,11 +1,13 @@
+import { planValueRuns } from '../values';
 import { interpolate } from '../fsutil';
+import { idsToVars } from '../ids';
 import { info } from '../log';
 import type {
   CaseResult,
   PlatformName,
   TestCase,
   TestStep,
-  TestrixConfig,
+  MobitrixConfig,
 } from '../types';
 import {
   androidHas,
@@ -30,7 +32,7 @@ import { runCommand, runOrThrow } from './exec';
 
 export async function runPlatform(options: {
   platform: PlatformName;
-  config: TestrixConfig;
+  config: MobitrixConfig;
   cases: TestCase[];
   vars: Record<string, string>;
   skipBuild?: boolean;
@@ -43,13 +45,13 @@ export async function runPlatform(options: {
 }
 
 async function runIos(
-  config: TestrixConfig,
+  config: MobitrixConfig,
   cases: TestCase[],
   vars: Record<string, string>,
   skipBuild?: boolean
 ): Promise<CaseResult[]> {
   if (!config.ios.bundleId) {
-    throw new Error('ios.bundleId is missing in testrix.config.json');
+    throw new Error('ios.bundleId is missing in mobitrix.config.json');
   }
   info('Booting iOS simulator');
   const udid = await ensureIosSimulator(config.ios.simulator);
@@ -80,8 +82,10 @@ async function runIos(
   await driver.start();
   try {
     const results: CaseResult[] = [];
-    for (const testCase of cases) {
-      results.push(await runCase('ios', testCase, vars, driver, config));
+    for (const planned of planValueRuns(cases, config, vars)) {
+      results.push(
+        await runCase('ios', planned.testCase, planned.vars, driver, config)
+      );
     }
     return results;
   } finally {
@@ -90,13 +94,13 @@ async function runIos(
 }
 
 async function runAndroid(
-  config: TestrixConfig,
+  config: MobitrixConfig,
   cases: TestCase[],
   vars: Record<string, string>,
   skipBuild?: boolean
 ): Promise<CaseResult[]> {
   if (!config.android.packageName) {
-    throw new Error('android.packageName is missing in testrix.config.json');
+    throw new Error('android.packageName is missing in mobitrix.config.json');
   }
   info('Waiting for Android device or emulator');
   await ensureAndroidDevice(config.android.avd);
@@ -117,8 +121,16 @@ async function runAndroid(
   }
 
   const results: CaseResult[] = [];
-  for (const testCase of cases) {
-    results.push(await runCase('android', testCase, vars, undefined, config));
+  for (const planned of planValueRuns(cases, config, vars)) {
+    results.push(
+      await runCase(
+        'android',
+        planned.testCase,
+        planned.vars,
+        undefined,
+        config
+      )
+    );
   }
   return results;
 }
@@ -128,7 +140,7 @@ async function runCase(
   testCase: TestCase,
   vars: Record<string, string>,
   iosDriver?: IosDriver,
-  config?: TestrixConfig
+  config?: MobitrixConfig
 ): Promise<CaseResult> {
   info(`${platform}: ${testCase.name}`);
   const steps: CaseResult['steps'] = [];
@@ -154,10 +166,17 @@ async function runStep(
   step: TestStep,
   vars: Record<string, string>,
   iosDriver?: IosDriver,
-  config?: TestrixConfig
+  config?: MobitrixConfig
 ): Promise<void> {
-  const testID = step.testID;
-  const text = step.text != null ? interpolate(step.text, vars) : undefined;
+  const resolvedVars = {
+    ...idsToVars(config?.ids ?? {}),
+    ...vars,
+  };
+  const testID = step.testID
+    ? interpolate(step.testID, resolvedVars)
+    : undefined;
+  const text =
+    step.text != null ? interpolate(step.text, resolvedVars) : undefined;
   const timeoutMs = step.timeoutMs ?? 12000;
 
   if (platform === 'ios') {
@@ -234,7 +253,7 @@ async function runStep(
   }
 }
 
-async function ensureMetro(config: TestrixConfig): Promise<void> {
+async function ensureMetro(config: MobitrixConfig): Promise<void> {
   if (await metroAlive(config.metroPort)) {
     return;
   }

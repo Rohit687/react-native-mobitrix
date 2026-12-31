@@ -2,12 +2,12 @@
   "compilerOptions": {
     "rootDir": ".",
     "paths": {
-      "react-native-testrix": ["./src/index"]
+      "react-native-mobitrix": ["./src/index"]
     },
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
     "customConditions": [
-      "react-native-testrix-source",
+      "react-native-mobitrix-source",
       "react-native-strict-api"
     ],
     "esModuleInterop": true,

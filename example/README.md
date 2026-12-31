@@ -1,6 +1,6 @@
-# Testrix example
+# Mobitrix example
 
-Sample React Native app used to exercise `react-native-testrix`.
+Sample React Native app used to exercise `react-native-mobitrix`.
 
 Flows:
 
@@ -13,11 +13,11 @@ Flows:
 
 Demo account:
 
-- Email: `demo@testrix.app`
+- Email: `demo@mobitrix.app`
 - Password: `Password123!`
 
 ```sh
 yarn example ios
 yarn example android
-yarn testrix run --app example --ios --android
+yarn mobitrix run --app example --ios --android
 ```

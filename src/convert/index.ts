@@ -26,12 +26,12 @@ export function convertTests(
       continue;
     }
     const testCase =
-      format === 'testrix'
+      format === 'mobitrix'
         ? parseTestCase(JSON.parse(contents), file)
         : convertByFormat(format, contents, path.basename(file));
     const output = path.join(
       outputDir,
-      `${path.basename(file).replace(/\.[^.]+$/, '')}.testrix.json`
+      `${path.basename(file).replace(/\.[^.]+$/, '')}.mobitrix.json`
     );
     writeText(output, serializeTestCase(testCase));
     results.push({ source: file, format, output, testCase });

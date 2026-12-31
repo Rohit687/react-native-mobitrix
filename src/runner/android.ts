@@ -91,12 +91,12 @@ async function dumpAndroidXml(): Promise<string> {
     'shell',
     'uiautomator',
     'dump',
-    '/sdcard/testrix.xml',
+    '/sdcard/mobitrix.xml',
   ]);
   const { stdout } = await runCommand(ADB, [
     'shell',
     'cat',
-    '/sdcard/testrix.xml',
+    '/sdcard/mobitrix.xml',
   ]);
   return stdout;
 }

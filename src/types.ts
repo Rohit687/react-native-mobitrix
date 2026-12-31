@@ -30,19 +30,77 @@ export type TestStep = {
 export type TestCase = {
   name: string;
   platforms?: PlatformName[];
+  session?: boolean;
+  values?: ValueMap;
   steps: TestStep[];
 };
 
-export type TestrixConfig = {
+export type ValueMap = Record<string, string | string[]>;
+
+export type Credential = {
+  email: string;
+  password: string;
+  name: string;
+};
+
+export type IdRole =
+  | 'splashScreen'
+  | 'splashContinue'
+  | 'onboardingScreen'
+  | 'onboardingSkip'
+  | 'onboardingNext'
+  | 'loginScreen'
+  | 'loginEmail'
+  | 'loginPassword'
+  | 'loginSubmit'
+  | 'loginError'
+  | 'loginGoRegister'
+  | 'loginForgot'
+  | 'registerScreen'
+  | 'registerName'
+  | 'registerEmail'
+  | 'registerPassword'
+  | 'registerConfirm'
+  | 'registerSubmit'
+  | 'registerError'
+  | 'registerGoLogin'
+  | 'forgotScreen'
+  | 'forgotEmail'
+  | 'forgotSubmit'
+  | 'forgotSuccess'
+  | 'forgotBack'
+  | 'homeScreen'
+  | 'homeScroll'
+  | 'tabHome'
+  | 'tabSearch'
+  | 'tabFeed'
+  | 'tabProfile'
+  | 'tabSettings'
+  | 'searchScreen'
+  | 'searchInput'
+  | 'feedScreen'
+  | 'feedList'
+  | 'profileScreen'
+  | 'profileEdit'
+  | 'profileLogout'
+  | 'editProfileScreen'
+  | 'editBio'
+  | 'editSave'
+  | 'settingsScreen'
+  | 'settingsNotifications'
+  | 'settingsDark'
+  | 'settingsScroll';
+
+export type IdMap = Partial<Record<IdRole, string>>;
+
+export type MobitrixConfig = {
   appDir: string;
   testsDir: string;
   outputDir: string;
   metroPort: number;
-  credentials: {
-    email: string;
-    password: string;
-    name: string;
-  };
+  credentials: Credential[];
+  values: ValueMap;
+  ids: IdMap;
   ios: {
     bundleId: string;
     scheme: string;

@@ -1,4 +1,4 @@
-appId: testrix.example
+appId: mobitrix.example
 ---
 - launchApp
 - tapOn:
@@ -7,10 +7,10 @@ appId: testrix.example
     id: onboarding-skip
 - tapOn:
     id: login-email
-- inputText: ${TESTRIX_EMAIL}
+- inputText: ${MOBITRIX_EMAIL}
 - tapOn:
     id: login-password
-- inputText: ${TESTRIX_PASSWORD}
+- inputText: ${MOBITRIX_PASSWORD}
 - tapOn:
     id: login-submit
 - assertVisible:

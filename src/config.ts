@@ -1,17 +1,26 @@
 import path from 'node:path';
+import {
+  credentialsFromEnv,
+  normalizeCredentials,
+  primaryCredential,
+} from './credentials';
 import { exists, loadEnvFile, readText } from './fsutil';
-import type { TestrixConfig } from './types';
+import { mergeValueMaps, normalizeValues, valuesFromEnv } from './values';
+import type { Credential, MobitrixConfig, ValueMap } from './types';
 
-const DEFAULTS: TestrixConfig = {
+type FileConfig = Partial<Omit<MobitrixConfig, 'credentials' | 'values'>> & {
+  credentials?: Credential | Credential[];
+  values?: ValueMap;
+};
+
+const DEFAULTS: MobitrixConfig = {
   appDir: '.',
   testsDir: 'e2e',
-  outputDir: 'testrix-report',
+  outputDir: 'mobitrix-report',
   metroPort: 8081,
-  credentials: {
-    email: 'demo@testrix.app',
-    password: 'Password123!',
-    name: 'Testrix Demo',
-  },
+  credentials: [],
+  values: {},
+  ids: {},
   ios: {
     bundleId: '',
     scheme: '',
@@ -22,11 +31,11 @@ const DEFAULTS: TestrixConfig = {
   },
 };
 
-export function loadConfig(cwd: string, appDirFlag?: string): TestrixConfig {
+export function loadConfig(cwd: string, appDirFlag?: string): MobitrixConfig {
   const configPath = findConfig(cwd, appDirFlag);
   const baseDir = configPath ? path.dirname(configPath) : cwd;
   const fileConfig = configPath
-    ? (JSON.parse(readText(configPath)) as Partial<TestrixConfig>)
+    ? (JSON.parse(readText(configPath)) as FileConfig)
     : {};
 
   const env = {
@@ -35,24 +44,18 @@ export function loadConfig(cwd: string, appDirFlag?: string): TestrixConfig {
     ...process.env,
   } as Record<string, string>;
 
-  const merged: TestrixConfig = {
+  const merged: MobitrixConfig = {
     ...DEFAULTS,
     ...fileConfig,
-    credentials: {
-      ...DEFAULTS.credentials,
-      ...fileConfig.credentials,
-      email:
-        env.TESTRIX_EMAIL ||
-        fileConfig.credentials?.email ||
-        DEFAULTS.credentials.email,
-      password:
-        env.TESTRIX_PASSWORD ||
-        fileConfig.credentials?.password ||
-        DEFAULTS.credentials.password,
-      name:
-        env.TESTRIX_NAME ||
-        fileConfig.credentials?.name ||
-        DEFAULTS.credentials.name,
+    credentials: resolveCredentials(fileConfig.credentials, env),
+    values: mergeValueMaps(
+      normalizeValues(DEFAULTS.values),
+      normalizeValues(fileConfig.values),
+      valuesFromEnv(env)
+    ),
+    ids: {
+      ...DEFAULTS.ids,
+      ...fileConfig.ids,
     },
     ios: { ...DEFAULTS.ios, ...fileConfig.ios },
     android: { ...DEFAULTS.android, ...fileConfig.android },
@@ -70,11 +73,39 @@ export function loadConfig(cwd: string, appDirFlag?: string): TestrixConfig {
   return merged;
 }
 
+function resolveCredentials(
+  fileCredentials: Credential | Credential[] | undefined,
+  env: Record<string, string>
+): Credential[] {
+  const fromFile = normalizeCredentials(fileCredentials);
+  const fromEnv = credentialsFromEnv(env);
+
+  if (env.MOBITRIX_CREDENTIALS) {
+    return fromEnv;
+  }
+
+  if (fromEnv.length === 0) {
+    return fromFile;
+  }
+
+  const merged =
+    fromFile.length > 0 ? fromFile.map((item) => ({ ...item })) : [];
+  fromEnv.forEach((item, index) => {
+    const current = merged[index] ?? primaryCredential([]);
+    merged[index] = {
+      email: item.email || current.email,
+      password: item.password || current.password,
+      name: item.name || current.name,
+    };
+  });
+  return merged.filter((item) => item.email || item.password);
+}
+
 function findConfig(cwd: string, appDirFlag?: string): string | undefined {
   const candidates = [
-    appDirFlag ? path.resolve(cwd, appDirFlag, 'testrix.config.json') : '',
-    path.resolve(cwd, 'testrix.config.json'),
-    path.resolve(cwd, 'example', 'testrix.config.json'),
+    appDirFlag ? path.resolve(cwd, appDirFlag, 'mobitrix.config.json') : '',
+    path.resolve(cwd, 'mobitrix.config.json'),
+    path.resolve(cwd, 'example', 'mobitrix.config.json'),
   ].filter(Boolean);
 
   return candidates.find((candidate) => exists(candidate));

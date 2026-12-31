@@ -1,4 +1,4 @@
-const prefix = '[testrix]';
+const prefix = '[mobitrix]';
 
 export function info(message: string): void {
   console.log(`${prefix} ${message}`);

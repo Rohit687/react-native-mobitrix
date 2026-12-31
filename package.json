@@ -1,15 +1,15 @@
 {
-  "name": "react-native-testrix",
-  "version": "1.0.0",
-  "description": "End-to-end testing CLI for React Native iOS and Android apps using testIDs, with code review, test generation, and conversion into Testrix JSON cases",
+  "name": "react-native-mobitrix",
+  "version": "1.0.0-stage",
+  "description": "End-to-end testing CLI for React Native iOS and Android apps using testIDs, with code review, test generation, and conversion into Mobitrix JSON cases",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
   "bin": {
-    "testrix": "bin/testrix.js"
+    "mobitrix": "bin/mobitrix.js"
   },
   "exports": {
     ".": {
-      "react-native-testrix-source": "./src/index.ts",
+      "react-native-mobitrix-source": "./src/index.ts",
       "types": "./lib/typescript/src/index.d.ts",
       "default": "./lib/module/index.js"
     },
@@ -27,13 +27,13 @@
     "!**/.*"
   ],
   "scripts": {
-    "example": "yarn workspace react-native-testrix-example",
+    "example": "yarn workspace react-native-mobitrix-example",
     "clean": "del-cli example/android/build example/android/app/build example/ios/build lib",
     "prepare": "bob build",
     "typecheck": "tsc",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
     "test": "jest",
-    "testrix": "bob build && node ./bin/testrix.js"
+    "mobitrix": "bob build && node ./bin/mobitrix.js"
   },
   "keywords": [
     "react-native",
@@ -45,18 +45,18 @@
     "testid",
     "cli",
     "automation",
-    "testrix"
+    "mobitrix"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Rohit687/react-native-testrix.git"
+    "url": "git+https://github.com/Rohit687/react-native-mobitrix.git"
   },
   "author": "Rohit Modi <Rohit687@users.noreply.github.com> (https://github.com/Rohit687)",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/Rohit687/react-native-testrix/issues"
+    "url": "https://github.com/Rohit687/react-native-mobitrix/issues"
   },
-  "homepage": "https://github.com/Rohit687/react-native-testrix#readme",
+  "homepage": "https://github.com/Rohit687/react-native-mobitrix#readme",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
   },
