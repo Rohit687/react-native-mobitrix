@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { convertTests } from './convert';
 import { exists, listFiles, readText } from './fsutil';
@@ -9,14 +8,9 @@ export function loadNativeTests(testsDir: string): TestCase[] {
   if (!exists(testsDir)) {
     return [];
   }
-  return fs
-    .readdirSync(testsDir)
-    .filter((name) => name.endsWith('.mobitrix.json'))
-    .sort()
-    .map((name) => {
-      const file = path.join(testsDir, name);
-      return parseTestCase(JSON.parse(readText(file)), file);
-    });
+  return listFiles(testsDir, ['.mobitrix.json']).map((file) =>
+    parseTestCase(JSON.parse(readText(file)), file)
+  );
 }
 
 export function findForeignTests(appDir: string): string[] {

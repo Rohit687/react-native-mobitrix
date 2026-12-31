@@ -3,6 +3,8 @@ import { normalizeCredentials, primaryCredential } from './credentials';
 import { writeText } from './fsutil';
 import {
   detectIds,
+  hasEmailLogin,
+  hasPhoneLogin,
   ID_ROLES,
   mergeIds,
   resolveIds,
@@ -49,7 +51,7 @@ export async function resolveSetup(
     name: flags.name || primaryCredential(credentials).name,
   };
 
-  if (needsLogin(report, ids)) {
+  if (needsLogin(report, ids) && (hasEmailLogin(ids) || !hasPhoneLogin(ids))) {
     if (!first.email && prompt) {
       first.email = await ask('Login email');
     }
@@ -79,17 +81,40 @@ export async function resolveSetup(
   }
 
   let values = mergeValueMaps(normalizeValues(config.values));
+  delete values.OTP;
+  if (hasPhoneLogin(ids) && !values.PHONE?.[0] && prompt) {
+    const phone = await ask('Login phone number');
+    if (phone) {
+      values.PHONE = [phone];
+    }
+  }
+  let api = { ...config.api };
+  if (
+    prompt &&
+    (flags.persist ||
+      (Boolean(ids.otpInput) && !api.otp?.path) ||
+      (needsLogin(report, ids) && !api.baseUrl))
+  ) {
+    api = await promptApiSetup(api, Boolean(ids.otpInput));
+  }
   if (prompt && flags.persist) {
     values = await promptMoreValues(values);
   }
 
   if (needsLogin(report, ids)) {
-    if (
-      credentials.length === 0 ||
-      credentials.some((item) => !item.email || !item.password)
-    ) {
+    if (hasEmailLogin(ids) || !hasPhoneLogin(ids)) {
+      if (
+        credentials.length === 0 ||
+        credentials.some((item) => !item.email || !item.password)
+      ) {
+        throw new Error(
+          'Login email and password are required. Pass --email and --password, set MOBITRIX_EMAIL and MOBITRIX_PASSWORD, add a credentials array in mobitrix.config.json, or run in a terminal to enter them.'
+        );
+      }
+    }
+    if (hasPhoneLogin(ids) && !values.PHONE?.[0]) {
       throw new Error(
-        'Login email and password are required. Pass --email and --password, set MOBITRIX_EMAIL and MOBITRIX_PASSWORD, add a credentials array in mobitrix.config.json, or run in a terminal to enter them.'
+        'Login phone number is required. Add "phone" in config values, set MOBITRIX_PHONE, or run in a terminal to enter it.'
       );
     }
     const missing = missingLoginIds(ids);
@@ -105,6 +130,7 @@ export async function resolveSetup(
     credentials,
     values: valuesToConfigMap(values),
     ids,
+    api,
   };
 
   if (flags.persist) {
@@ -131,6 +157,11 @@ export function writeConfig(config: MobitrixConfig): string {
     ids: config.ids,
     ios: config.ios,
     android: config.android,
+    api: config.api,
+    permissions: config.permissions,
+    flows: config.flows,
+    screens: config.screens,
+    jira: config.jira,
   };
   writeText(filePath, `${JSON.stringify(payload, null, 2)}\n`);
   info(`Wrote ${filePath}`);
@@ -138,12 +169,13 @@ export function writeConfig(config: MobitrixConfig): string {
 }
 
 function needsLogin(report: ReviewReport, ids: IdMap): boolean {
-  return Boolean(
-    report.hasLogin || (ids.loginEmail && ids.loginPassword && ids.loginSubmit)
-  );
+  return Boolean(report.hasLogin || hasEmailLogin(ids) || hasPhoneLogin(ids));
 }
 
 function missingLoginIds(ids: IdMap): string[] {
+  if (hasPhoneLogin(ids) && !hasEmailLogin(ids)) {
+    return ids.loginPhone ? [] : ['loginPhone'];
+  }
   return ID_ROLES.filter((spec) => spec.loginRequired && !ids[spec.role]).map(
     (spec) => spec.role
   );
@@ -159,8 +191,67 @@ function writeEnv(config: MobitrixConfig): void {
       `MOBITRIX_NAME${suffix}=${item.name}`,
     ];
   });
+  if (config.api?.baseUrl) {
+    lines.push(`MOBITRIX_API_BASE=${config.api.baseUrl}`);
+  }
+  if (config.api?.otp?.path) {
+    lines.push(`MOBITRIX_OTP_PATH=${config.api.otp.path}`);
+  }
+  if (config.api?.session?.path) {
+    lines.push(`MOBITRIX_SESSION_PATH=${config.api.session.path}`);
+  }
+  const phone = config.values.phone ?? config.values.PHONE;
+  const phoneValue = Array.isArray(phone) ? phone[0] : phone;
+  if (phoneValue) {
+    lines.push(`MOBITRIX_PHONE=${phoneValue}`);
+  }
   writeText(filePath, `${lines.join('\n')}\n`);
   info(`Wrote ${filePath}`);
+}
+
+async function promptApiSetup(
+  api: NonNullable<MobitrixConfig['api']>,
+  hasOtp: boolean
+): Promise<NonNullable<MobitrixConfig['api']>> {
+  const next = { ...api };
+  info(
+    'Mobitrix can call your API during the test. Press Enter to skip any question.'
+  );
+  const baseUrl = await ask(
+    'API website address (example: https://api.yourapp.com)',
+    next.baseUrl
+  );
+  if (baseUrl) {
+    next.baseUrl = baseUrl.replace(/\/+$/, '');
+  }
+  if (hasOtp) {
+    const otpPath = await ask(
+      'After login, which path returns the current OTP?',
+      next.otp?.path || '/test/otp?email=${MOBITRIX_EMAIL}'
+    );
+    if (otpPath) {
+      const field = await ask(
+        'Which field in that API response is the OTP?',
+        next.otp?.save?.MOBITRIX_OTP || 'otp'
+      );
+      next.otp = {
+        method: next.otp?.method || 'GET',
+        path: otpPath,
+        save: { MOBITRIX_OTP: field || 'otp' },
+      };
+    }
+  }
+  const sessionPath = await ask(
+    'After login, which path checks the signed-in user? Example: /me',
+    next.session?.path
+  );
+  if (sessionPath) {
+    next.session = {
+      method: next.session?.method || 'GET',
+      path: sessionPath,
+    };
+  }
+  return next;
 }
 
 async function promptMoreValues(

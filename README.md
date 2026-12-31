@@ -60,7 +60,8 @@ Mobitrix finds buttons and fields by a name called `testID`. Ask the developer t
 1. Login email field
 2. Login password field
 3. Login button
-4. The first screen that appears after a successful login
+4. OTP field and OTP button, if login sends a verification code
+5. The first screen that appears after a successful login
 
 Example:
 
@@ -85,6 +86,8 @@ Mobitrix will ask simple questions in the terminal:
 
 - login email
 - login password
+- API website address
+- OTP lookup path, if the app has an OTP screen
 - any missing `testID` names
 
 Press Enter to accept a suggested value. If you have a second test account, you can add it when asked.
@@ -134,6 +137,7 @@ From the app folder:
 npm install --save-dev react-native-mobitrix
 npx mobitrix init --app .
 npx mobitrix generate --app .
+npx mobitrix jira --app .
 npx mobitrix run --app . --ios --android --yes
 ```
 
@@ -158,12 +162,83 @@ npx mobitrix doctor
 
 This prints whether a phone or simulator is connected.
 
+## Login, API, OTP, and navigation
+
+If the app flow is:
+
+1. Enter username and password
+2. App calls the login API
+3. Enter OTP
+4. App calls the OTP API
+5. Open the next screens
+
+Mobitrix checks that whole journey as E2E:
+
+- types the username and password
+- waits for the OTP screen, which proves the login API finished and navigation happened
+- asks your API for the **current** OTP
+- types that live OTP
+- waits for the home screen, which proves the OTP API finished and navigation happened
+- continues into tabs and other screens
+- can also call an API directly with a `request` step and fail if the status or body is wrong
+
+Do **not** save a fixed OTP such as `123456`. Each login can send a new code, so Mobitrix reads the latest code from config.
+
+Add these `testID`s when the app has OTP:
+
+```tsx
+<View testID="otp-screen" />
+<TextInput testID="otp-input" accessibilityLabel="otp-input" />
+<Pressable testID="otp-submit" accessibilityLabel="otp-submit" />
+```
+
+The easy way is to run `npx mobitrix init --app .` and answer the API questions.
+
+You can also put this in `mobitrix.config.json`:
+
+```json
+{
+  "api": {
+    "baseUrl": "https://api.example.app",
+    "otp": {
+      "path": "/test/otp?email=${MOBITRIX_EMAIL}",
+      "save": { "MOBITRIX_OTP": "otp" }
+    },
+    "session": {
+      "path": "/me"
+    }
+  }
+}
+```
+
+Ask the backend developer for two things:
+
+1. The API website address, such as `https://api.example.app`
+2. The path that returns the current OTP for the test account, such as `/test/otp?email=...`
+
+If that lookup is missing, Mobitrix asks in the terminal for the OTP that just arrived. It does not store that code for the next run.
+
+A test can also call the API itself:
+
+```json
+{
+  "action": "request",
+  "method": "GET",
+  "url": "${MOBITRIX_API_BASE}/test/otp?email=${MOBITRIX_EMAIL}",
+  "status": 200,
+  "save": { "MOBITRIX_OTP": "otp" }
+}
+```
+
 ## What Mobitrix does for you
 
 - Reviews the app source
 - Uses your `testID` values
 - Asks for missing IDs or login details in the terminal
 - Creates negative and positive login tests
+- Follows OTP screens, API-backed submits, and navigation to the next screen
+- Opens extra screens it finds, accepts permission popups, and can open deep links
+- Converts Jira tickets into config and E2E cases
 - Runs the flows on iOS and Android
 - Can use a simulator, emulator, or a real phone
 
@@ -254,6 +329,7 @@ Full spec and conversion guide: [`docs/TEST_CASE_SPEC.md`](docs/TEST_CASE_SPEC.m
 | `mobitrix review --app <dir>` | Scan source for screens, flows, and `testID`s |
 | `mobitrix generate --app <dir>` | Create negative and positive Mobitrix cases |
 | `mobitrix convert --app <dir>` | Convert Maestro, Detox, Appium, Cucumber, Jest files |
+| `mobitrix jira --app <dir>` | Convert Jira tickets into Mobitrix config and JSON cases |
 | `mobitrix run --app <dir> [--ios] [--android] [--device]` | Review, prepare tests, launch apps, run E2E |
 
 Useful flags: `--email`, `--password`, `--yes`, `--device`, `--simulator`, `--udid`, `--serial`.
@@ -261,6 +337,35 @@ Useful flags: `--email`, `--password`, `--yes`, `--device`, `--simulator`, `--ud
 If a phone is connected, `mobitrix run` uses that physical device. Pass `--simulator` to keep using a simulator or emulator. Pass `--device` to fail when no phone is connected.
 
 Physical iPhone runs need the phone unlocked, trusted, and on the same Wi-Fi as the Mac so the debug build can reach Metro. Android physical devices use `adb reverse` over USB.
+
+## Jira tickets
+
+If the project already has Jira tickets, Mobitrix can turn them into config and test cases.
+
+The easy way:
+
+1. In Jira, export the tickets as JSON or CSV
+2. Put that file in a `jira/` folder inside the app
+3. Run:
+
+```sh
+npx mobitrix jira --app .
+```
+
+Mobitrix reads the ticket title and description, writes `e2e/from-jira/*.mobitrix.json`, and updates `mobitrix.config.json` with any login IDs, phone numbers, or ticket keys it found.
+
+You can also connect Jira directly. Put these in `.env`:
+
+```sh
+JIRA_BASE_URL=https://your-company.atlassian.net
+JIRA_EMAIL=you@company.com
+JIRA_API_TOKEN=your-token
+JIRA_PROJECT=APP
+```
+
+Then run the same `npx mobitrix jira --app .` command.
+
+`npx mobitrix run --app .` also converts Jira tickets when it finds them.
 
 ## Config
 
@@ -285,6 +390,15 @@ Physical iPhone runs need the phone unlocked, trusted, and on the same Wi-Fi as 
     "loginSubmit": "login-submit",
     "loginError": "login-error",
     "homeScreen": "home-screen"
+  },
+  "api": {
+    "baseUrl": "https://api.example.app",
+    "otp": {
+      "path": "/test/otp?email=${MOBITRIX_EMAIL}"
+    },
+    "session": {
+      "path": "/me"
+    }
   },
   "ios": {
     "bundleId": "com.example.app",

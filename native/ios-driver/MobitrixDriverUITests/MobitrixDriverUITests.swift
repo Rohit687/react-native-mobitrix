@@ -163,8 +163,50 @@ final class DriverServer {
       return ["ok": true]
     case "screenshot":
       return ["ok": true]
+    case "openUrl":
+      guard let text, let url = URL(string: text) else {
+        throw DriverError.message("openUrl requires a valid url")
+      }
+      XCUIDevice.shared.system.open(url)
+      Thread.sleep(forTimeInterval: 0.8)
+      return ["ok": true]
+    case "tapText":
+      guard let text, !text.isEmpty else {
+        throw DriverError.message("tapText requires text")
+      }
+      let match = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR identifier == %@", text, text)).firstMatch
+      if !match.waitForExistence(timeout: timeout) {
+        throw DriverError.message("iOS: text \"\(text)\" was not found")
+      }
+      match.tap()
+      return ["ok": true]
+    case "allowPermission":
+      tapSystemButton(["Allow", "Allow While Using App", "Allow Once", "OK", "Continue"])
+      return ["ok": true]
+    case "dismissAlert":
+      tapSystemButton(["OK", "Cancel", "Close", "Not Now", "Later", "Dismiss"])
+      return ["ok": true]
+    case "dismissBiometric":
+      tapSystemButton(["Cancel", "Use Password", "Enter Password", "Use Passcode"])
+      return ["ok": true]
     default:
       throw DriverError.message("unsupported action \(action)")
+    }
+  }
+
+  private func tapSystemButton(_ labels: [String]) {
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    for label in labels {
+      let system = springboard.buttons[label]
+      if system.waitForExistence(timeout: 0.6) {
+        system.tap()
+        return
+      }
+      let local = app.buttons[label]
+      if local.exists {
+        local.tap()
+        return
+      }
     }
   }
 

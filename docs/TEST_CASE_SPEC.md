@@ -19,11 +19,16 @@ Convert the attached test files into Mobitrix JSON using TEST_CASE_SPEC.md.
 Read the React Native source and use existing testID values.
 Write one *.mobitrix.json file per flow into e2e/.
 If login uses email and password, type ${MOBITRIX_EMAIL} and ${MOBITRIX_PASSWORD}, then submit.
+If the app then opens an OTP screen, wait for that screen, fetch the current OTP with a request step from config api.otp, save it as ${MOBITRIX_OTP}, type that live value, and submit. Do not hardcode an OTP.
 Write negative login cases first: empty fields, missing email, missing password, invalid email, unknown email, wrong password, and whitespace.
+If OTP exists, also write empty OTP and wrong OTP cases.
 Then write the successful login.
+After each API-backed submit, wait for the next screen testID. That proves the API finished and navigation happened.
+Use `{ "action": "request" }` when the test must call an API and check status or body.
 Mark post-login cases with `"session": true` so Mobitrix can repeat them for every credentials array entry: login, test the app, logout, then the next account.
 Any key in config.values can be a string or an array. Use ${MOBITRIX_SEARCH} or ${SEARCH} in steps.
-Cover launch, auth, navigation, tabs, forms, scrolling, and logout when those screens exist.
+Cover launch, auth, OTP, API checks, navigation, tabs, forms, scrolling, and logout when those screens exist.
+If the source is a Jira ticket, turn the summary and acceptance criteria into one Mobitrix case and keep any mentioned testID values.
 If mobitrix.config.json already has an ids value, use that testID.
 Output valid JSON only.
 ```
@@ -55,7 +60,12 @@ Output valid JSON only.
     { "action": "type", "testID": "login-password", "text": "${MOBITRIX_PASSWORD}" },
     { "action": "hideKeyboard" },
     { "action": "tap", "testID": "login-submit" },
-    { "action": "waitFor", "testID": "home-screen", "timeoutMs": 15000 }
+    { "action": "waitFor", "testID": "otp-screen", "timeoutMs": 20000 },
+    { "action": "request", "method": "GET", "url": "${MOBITRIX_API_BASE}/test/otp?email=${MOBITRIX_EMAIL}", "status": 200, "save": { "MOBITRIX_OTP": "otp" } },
+    { "action": "type", "testID": "otp-input", "text": "${MOBITRIX_OTP}" },
+    { "action": "tap", "testID": "otp-submit" },
+    { "action": "waitFor", "testID": "home-screen", "timeoutMs": 15000 },
+    { "action": "request", "method": "GET", "url": "${MOBITRIX_API_BASE}/me", "status": 200 }
   ]
 }
 ```
@@ -81,6 +91,12 @@ Output valid JSON only.
 | `expectText` | `testID`, `text` | Fail if the element text does not contain `text` |
 | `sleep` | `ms` | Pause |
 | `screenshot` | optional `name` | Capture a screenshot |
+| `request` | `url` | Call an API and check status, body text, or save a JSON field |
+| `openUrl` | `url` | Open a deep link |
+| `tapText` | `text` | Tap a control by visible text |
+| `allowPermission` | | Accept a system permission dialog if it appears |
+| `dismissAlert` | | Close a common alert if it appears |
+| `dismissBiometric` | | Cancel Face ID / fingerprint and use password if asked |
 
 ## Conversion rules for any source format
 
@@ -89,10 +105,12 @@ Output valid JSON only.
 3. If a step uses visible text only, map it to the matching `testID` from the source code.
 4. Login with email and password must type both fields, hide the keyboard, then submit.
 5. Add negative login cases before the successful login.
-6. After login, wait for a post-login `testID` such as `home-screen` or `tab-home`.
-7. For lists, feeds, settings, and long forms, add `scroll` steps.
-8. For bottom tabs, tap each `tab-*` id.
-9. Add `waitFor` after navigation because device UI is slower than unit tests.
+6. After login, wait for a post-login `testID` such as `otp-screen`, `home-screen`, or `tab-home`.
+7. If the flow is username/password, then API, then OTP, then API, keep that order and wait for each next screen. Fetch the current OTP from the API. Do not write a fixed OTP.
+8. For lists, feeds, settings, and long forms, add `scroll` steps.
+9. For bottom tabs, tap each `tab-*` id.
+10. Add `waitFor` after navigation because device UI is slower than unit tests.
+11. Add `request` steps when the E2E must check an API status or response.
 10. Drop wrappers such as `describe`, `it`, browser setup, cookies, and viewport commands.
 11. Do not invent actions outside the allowed actions table.
 12. Output valid JSON only. No comments, no trailing commas.

@@ -4,7 +4,7 @@ export type IdRoleSpec = {
   role: IdRole;
   label: string;
   aliases: string[];
-  group: 'launch' | 'login' | 'register' | 'forgot' | 'main';
+  group: 'launch' | 'login' | 'otp' | 'register' | 'forgot' | 'main';
   loginRequired?: boolean;
 };
 
@@ -96,6 +96,54 @@ export const ID_ROLES: IdRoleSpec[] = [
     label: 'forgot password button',
     aliases: ['login-forgot', 'forgot-password', 'forgot'],
     group: 'login',
+  },
+  {
+    role: 'loginPhone',
+    label: 'login phone field',
+    aliases: [
+      'login-phone',
+      'phone-input',
+      'phone-number',
+      'mobile-input',
+      'login-mobile',
+    ],
+    group: 'login',
+  },
+  {
+    role: 'loginPhoneSubmit',
+    label: 'phone login submit button',
+    aliases: ['login-phone-submit', 'send-otp', 'continue-phone'],
+    group: 'login',
+  },
+  {
+    role: 'otpScreen',
+    label: 'OTP screen',
+    aliases: ['otp-screen', 'otp', 'verify-otp-screen', 'verification-screen'],
+    group: 'otp',
+  },
+  {
+    role: 'otpInput',
+    label: 'OTP field',
+    aliases: [
+      'otp-input',
+      'otp-code',
+      'otp-field',
+      'verification-code',
+      'code-input',
+    ],
+    group: 'otp',
+  },
+  {
+    role: 'otpSubmit',
+    label: 'OTP submit button',
+    aliases: ['otp-submit', 'otp-verify', 'verify-otp', 'verify-code'],
+    group: 'otp',
+  },
+  {
+    role: 'otpError',
+    label: 'OTP error message',
+    aliases: ['otp-error', 'otp-error-text', 'verification-error'],
+    group: 'otp',
   },
   {
     role: 'registerScreen',
@@ -346,12 +394,26 @@ export function mergeIds(...maps: Array<IdMap | undefined>): IdMap {
         merged[spec.role] = value;
       }
     }
+    for (const [key, raw] of Object.entries(map)) {
+      const value = raw?.trim();
+      if (value && !merged[key]) {
+        merged[key] = value;
+      }
+    }
   }
   return merged;
 }
 
 export function resolveIds(report: ReviewReport, configured?: IdMap): IdMap {
   return mergeIds(detectIds(report.testIDs), configured);
+}
+
+export function hasEmailLogin(ids: IdMap): boolean {
+  return Boolean(ids.loginEmail && ids.loginPassword && ids.loginSubmit);
+}
+
+export function hasPhoneLogin(ids: IdMap): boolean {
+  return Boolean(ids.loginPhone && (ids.loginPhoneSubmit || ids.loginSubmit));
 }
 
 export function idVarName(role: IdRole): string {
@@ -386,6 +448,12 @@ export function rolesToPrompt(
     }
     if (spec.group === 'register') {
       return report.hasRegister;
+    }
+    if (spec.group === 'otp') {
+      return (
+        report.hasOtp ||
+        report.testIDs.some((id) => normalizeId(id).includes('otp'))
+      );
     }
     if (spec.group === 'forgot') {
       return report.testIDs.some((id) => normalizeId(id).includes('forgot'));

@@ -261,6 +261,103 @@ export async function androidText(testID: string): Promise<string> {
   return node.text;
 }
 
+export async function tapAndroidText(text: string): Promise<void> {
+  const node = await waitForAndroidText(text, 8000);
+  const x = Math.round(node.x + node.width / 2);
+  const y = Math.round(node.y + node.height / 2);
+  await runOrThrow(
+    ADB,
+    adbArgs(['shell', 'input', 'tap', String(x), String(y)])
+  );
+  await sleep(250);
+}
+
+export async function openAndroidUrl(url: string): Promise<void> {
+  await runOrThrow(
+    ADB,
+    adbArgs([
+      'shell',
+      'am',
+      'start',
+      '-a',
+      'android.intent.action.VIEW',
+      '-d',
+      url,
+    ])
+  );
+  await sleep(800);
+}
+
+export async function allowAndroidPermission(): Promise<boolean> {
+  return tapFirstAndroidText([
+    'Allow',
+    'While using the app',
+    'Allow only while using the app',
+    'Allow all the time',
+    'ALLOW',
+    'OK',
+  ]);
+}
+
+export async function dismissAndroidAlert(): Promise<boolean> {
+  return tapFirstAndroidText([
+    'OK',
+    'Cancel',
+    'Close',
+    'Not now',
+    'Later',
+    'Dismiss',
+    'No thanks',
+  ]);
+}
+
+export async function dismissAndroidBiometric(): Promise<boolean> {
+  return tapFirstAndroidText([
+    'Use password',
+    'Use PIN',
+    'Cancel',
+    'Enter password',
+  ]);
+}
+
+async function tapFirstAndroidText(labels: string[]): Promise<boolean> {
+  const nodes = await dumpAndroidTree();
+  for (const label of labels) {
+    const match = nodes.find(
+      (node) => node.text === label || node.testID === label
+    );
+    if (match) {
+      const x = Math.round(match.x + match.width / 2);
+      const y = Math.round(match.y + match.height / 2);
+      await runOrThrow(
+        ADB,
+        adbArgs(['shell', 'input', 'tap', String(x), String(y)])
+      );
+      await sleep(300);
+      return true;
+    }
+  }
+  return false;
+}
+
+async function waitForAndroidText(
+  text: string,
+  timeoutMs: number
+): Promise<UiNode> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const nodes = await dumpAndroidTree();
+    const match = nodes.find(
+      (node) => node.text === text || node.testID === text
+    );
+    if (match) {
+      return match;
+    }
+    await sleep(400);
+  }
+  throw new Error(`Android: text "${text}" was not found`);
+}
+
 async function waitForAndroidNode(
   testID: string,
   timeoutMs: number

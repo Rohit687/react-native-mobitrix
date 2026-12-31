@@ -16,6 +16,12 @@ const ACTIONS = new Set<StepAction>([
   'expectText',
   'sleep',
   'screenshot',
+  'request',
+  'openUrl',
+  'tapText',
+  'allowPermission',
+  'dismissAlert',
+  'dismissBiometric',
 ]);
 
 export function parseTestCase(raw: unknown, source = 'test case'): TestCase {
@@ -88,6 +94,29 @@ function parseStep(raw: unknown, source: string): TestStep {
   if (typeof value.name === 'string') {
     step.name = value.name;
   }
+  if (typeof value.url === 'string') {
+    step.url = value.url;
+  }
+  if (typeof value.method === 'string') {
+    step.method = value.method;
+  }
+  if (typeof value.status === 'number') {
+    step.status = value.status;
+  }
+  if (typeof value.body === 'string') {
+    step.body = value.body;
+  }
+  if (
+    value.save &&
+    typeof value.save === 'object' &&
+    !Array.isArray(value.save)
+  ) {
+    step.save = Object.fromEntries(
+      Object.entries(value.save as Record<string, unknown>).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string'
+      )
+    );
+  }
 
   const needsId: StepAction[] = [
     'waitFor',
@@ -103,6 +132,15 @@ function parseStep(raw: unknown, source: string): TestStep {
   }
   if ((action === 'type' || action === 'expectText') && step.text == null) {
     throw new Error(`${source}: "${action}" requires text`);
+  }
+  if (action === 'request' && !step.url) {
+    throw new Error(`${source}: "request" requires url`);
+  }
+  if (action === 'openUrl' && !step.url) {
+    throw new Error(`${source}: "openUrl" requires url`);
+  }
+  if (action === 'tapText' && !step.text) {
+    throw new Error(`${source}: "tapText" requires text`);
   }
   return step;
 }

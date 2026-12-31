@@ -98,6 +98,9 @@ export function rowToVars(
 ): Record<string, string> {
   const vars: Record<string, string> = { ...extra };
   for (const [key, value] of Object.entries(row)) {
+    if (key === 'OTP') {
+      continue;
+    }
     vars[key] = value;
     vars[`MOBITRIX_${key}`] = value;
   }

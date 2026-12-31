@@ -14,6 +14,7 @@ export function reviewProject(appDir: string): ReviewReport {
   const findings: ReviewFinding[] = [];
   let hasLogin = false;
   let hasRegister = false;
+  let hasOtp = false;
   let hasScroll = false;
   let hasTabs = false;
   let hasNavigation = false;
@@ -32,6 +33,13 @@ export function reviewProject(appDir: string): ReviewReport {
       lower.includes('sign up')
     ) {
       hasRegister = true;
+    }
+    if (
+      lower.includes('otp') ||
+      lower.includes('one time') ||
+      lower.includes('verification code')
+    ) {
+      hasOtp = true;
     }
     if (
       source.includes('ScrollView') ||
@@ -113,6 +121,7 @@ export function reviewProject(appDir: string): ReviewReport {
     screens: [...screens].sort(),
     hasLogin,
     hasRegister,
+    hasOtp,
     hasScroll,
     hasTabs,
     hasNavigation,
@@ -134,6 +143,7 @@ export function formatReviewMarkdown(
     '## Detected flows',
     '',
     `- Login: ${report.hasLogin ? 'yes' : 'no'}`,
+    `- OTP: ${report.hasOtp ? 'yes' : 'no'}`,
     `- Register: ${report.hasRegister ? 'yes' : 'no'}`,
     `- Scroll / lists: ${report.hasScroll ? 'yes' : 'no'}`,
     `- Tabs: ${report.hasTabs ? 'yes' : 'no'}`,

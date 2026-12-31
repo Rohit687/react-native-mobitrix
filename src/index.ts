@@ -10,6 +10,7 @@ export { generateTests, writeGeneratedTests } from './generate';
 export { detectIds, resolveIds } from './ids';
 export { parseTestCase, serializeTestCase } from './parse';
 export { formatReviewMarkdown, reviewProject } from './review';
+export { convertJiraTickets } from './jira';
 export { resolveSetup } from './setup';
 export { planValueRuns, zipValueRows } from './values';
 export type {

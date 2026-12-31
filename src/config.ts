@@ -29,6 +29,8 @@ const DEFAULTS: MobitrixConfig = {
     packageName: '',
     activity: '.MainActivity',
   },
+  api: {},
+  permissions: true,
 };
 
 export function loadConfig(cwd: string, appDirFlag?: string): MobitrixConfig {
@@ -59,7 +61,31 @@ export function loadConfig(cwd: string, appDirFlag?: string): MobitrixConfig {
     },
     ios: { ...DEFAULTS.ios, ...fileConfig.ios },
     android: { ...DEFAULTS.android, ...fileConfig.android },
+    api: { ...DEFAULTS.api, ...fileConfig.api },
   };
+
+  if (env.MOBITRIX_API_BASE) {
+    merged.api = { ...merged.api, baseUrl: env.MOBITRIX_API_BASE };
+  }
+  if (env.MOBITRIX_OTP_PATH) {
+    merged.api = {
+      ...merged.api,
+      otp: {
+        method: merged.api?.otp?.method ?? 'GET',
+        path: env.MOBITRIX_OTP_PATH,
+        save: merged.api?.otp?.save ?? { MOBITRIX_OTP: 'otp' },
+      },
+    };
+  }
+  if (env.MOBITRIX_SESSION_PATH) {
+    merged.api = {
+      ...merged.api,
+      session: {
+        method: merged.api?.session?.method ?? 'GET',
+        path: env.MOBITRIX_SESSION_PATH,
+      },
+    };
+  }
 
   merged.appDir = appDirFlag
     ? path.resolve(cwd, appDirFlag)

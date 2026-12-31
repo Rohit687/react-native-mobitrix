@@ -19,7 +19,13 @@ export type StepAction =
   | 'expectNotVisible'
   | 'expectText'
   | 'sleep'
-  | 'screenshot';
+  | 'screenshot'
+  | 'request'
+  | 'openUrl'
+  | 'tapText'
+  | 'allowPermission'
+  | 'dismissAlert'
+  | 'dismissBiometric';
 
 export type TestStep = {
   action: StepAction;
@@ -29,6 +35,11 @@ export type TestStep = {
   timeoutMs?: number;
   ms?: number;
   name?: string;
+  url?: string;
+  method?: string;
+  status?: number;
+  body?: string;
+  save?: Record<string, string>;
 };
 
 export type TestCase = {
@@ -60,6 +71,12 @@ export type IdRole =
   | 'loginError'
   | 'loginGoRegister'
   | 'loginForgot'
+  | 'loginPhone'
+  | 'loginPhoneSubmit'
+  | 'otpScreen'
+  | 'otpInput'
+  | 'otpSubmit'
+  | 'otpError'
   | 'registerScreen'
   | 'registerName'
   | 'registerEmail'
@@ -95,7 +112,20 @@ export type IdRole =
   | 'settingsDark'
   | 'settingsScroll';
 
-export type IdMap = Partial<Record<IdRole, string>>;
+export type IdMap = Partial<Record<IdRole, string>> & {
+  [key: string]: string | undefined;
+};
+
+export type ConfigFlow = {
+  name: string;
+  session?: boolean;
+  steps: TestStep[];
+};
+
+export type ConfigScreen = {
+  id: string;
+  open?: string;
+};
 
 export type MobitrixConfig = {
   appDir: string;
@@ -119,6 +149,30 @@ export type MobitrixConfig = {
     avd?: string;
     serial?: string;
   };
+  api?: {
+    baseUrl?: string;
+    login?: ApiCallConfig;
+    otp?: ApiCallConfig;
+    verify?: ApiCallConfig;
+    session?: ApiCallConfig;
+  };
+  permissions?: boolean;
+  flows?: ConfigFlow[];
+  screens?: ConfigScreen[];
+  jira?: {
+    baseUrl?: string;
+    project?: string;
+    tickets?: string[];
+  };
+};
+
+export type ApiCallConfig = {
+  method?: string;
+  path: string;
+  status?: number;
+  body?: string | Record<string, string>;
+  save?: Record<string, string>;
+  text?: string;
 };
 
 export type ReviewFinding = {
@@ -133,6 +187,7 @@ export type ReviewReport = {
   screens: string[];
   hasLogin: boolean;
   hasRegister: boolean;
+  hasOtp: boolean;
   hasScroll: boolean;
   hasTabs: boolean;
   hasNavigation: boolean;

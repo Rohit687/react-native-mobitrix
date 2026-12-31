@@ -36,6 +36,64 @@ test('generates negative login cases before a successful login', () => {
   ).toBe(true);
 });
 
+test('generates OTP, API, and navigation checks when OTP ids exist', () => {
+  const config = loadConfig(exampleDir);
+  const cases = generateTests(
+    {
+      ...config,
+      api: {
+        baseUrl: 'https://api.example.app',
+        otp: {
+          path: '/test/otp?email=${MOBITRIX_EMAIL}',
+          save: { MOBITRIX_OTP: 'otp' },
+        },
+        session: { path: '/me' },
+      },
+      ids: {
+        ...config.ids,
+        otpScreen: 'otp-screen',
+        otpInput: 'otp-input',
+        otpSubmit: 'otp-submit',
+        otpError: 'otp-error',
+      },
+    },
+    reviewProject(exampleDir)
+  );
+  const success = cases.find(
+    (item) => item.name === 'Login with email, password, and OTP'
+  );
+  expect(success?.steps.some((step) => step.testID === 'otp-input')).toBe(true);
+  expect(success?.steps.some((step) => step.testID === 'home-screen')).toBe(
+    true
+  );
+  expect(
+    success?.steps.some(
+      (step) =>
+        step.action === 'request' &&
+        step.url?.includes('/test/otp?email=${MOBITRIX_EMAIL}') &&
+        step.save?.MOBITRIX_OTP === 'otp'
+    )
+  ).toBe(true);
+  expect(
+    success?.steps.some(
+      (step) => step.action === 'type' && step.text === '${MOBITRIX_OTP}'
+    )
+  ).toBe(true);
+  expect(
+    success?.steps.some(
+      (step) => step.action === 'request' && step.url?.endsWith('/me')
+    )
+  ).toBe(true);
+  expect(
+    success?.steps.some(
+      (step) => step.text === '123456' || step.text === '654321'
+    )
+  ).toBe(false);
+  expect(cases.some((item) => item.name === 'OTP rejects a wrong code')).toBe(
+    true
+  );
+});
+
 test('uses configured testIDs in generated login steps', () => {
   const config = loadConfig(exampleDir);
   config.ids = {

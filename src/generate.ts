@@ -1,14 +1,16 @@
 import path from 'node:path';
 import { serializeTestCase } from './parse';
-import { resolveIds } from './ids';
+import { hasEmailLogin, hasPhoneLogin, resolveIds } from './ids';
 import { reviewProject } from './review';
 import { ensureDir, writeText } from './fsutil';
+import { otpRequestFromConfig, requestFromApiCall } from './api';
 import type {
   IdMap,
   ReviewReport,
   TestCase,
   TestStep,
   MobitrixConfig,
+  ConfigScreen,
 } from './types';
 
 export function generateTests(
@@ -49,20 +51,61 @@ export function generateTests(
     cases.push({ name: 'Onboarding', steps });
   }
 
-  if (ids.loginEmail && ids.loginPassword && ids.loginSubmit) {
+  if (hasEmailLogin(ids)) {
     cases.push(...loginNegativeCases(ids));
+    if (ids.otpInput) {
+      cases.push(...otpNegativeCases(ids));
+    }
     cases.push({
-      name: 'Login with email and password',
+      name: ids.otpInput
+        ? 'Login with email, password, and OTP'
+        : 'Login with email and password',
       session: true,
       steps: [
         ...openLogin(ids),
         ...fillLogin(ids, '${MOBITRIX_EMAIL}', '${MOBITRIX_PASSWORD}'),
+        ...afterPasswordApi(ids, config),
+        ...completeOtpIfNeeded(ids, config),
         {
           action: 'waitFor',
           testID:
             ids.homeScreen ?? ids.tabHome ?? ids.profileScreen ?? 'home-screen',
           timeoutMs: 15000,
         },
+        ...afterOtpApi(ids, config),
+      ],
+    });
+  }
+
+  if (hasPhoneLogin(ids)) {
+    cases.push({
+      name: 'Login rejects an empty phone number',
+      steps: [
+        ...openLogin(ids),
+        {
+          action: 'tap',
+          testID: ids.loginPhoneSubmit ?? ids.loginSubmit ?? '',
+        },
+        ...expectLoginFailed(ids),
+      ],
+    });
+    cases.push({
+      name: ids.otpInput
+        ? 'Login with phone and OTP'
+        : 'Login with phone number',
+      session: true,
+      steps: [
+        ...openLogin(ids),
+        ...fillPhone(ids),
+        ...afterPasswordApi(ids, config),
+        ...completeOtpIfNeeded(ids, config),
+        {
+          action: 'waitFor',
+          testID:
+            ids.homeScreen ?? ids.tabHome ?? ids.profileScreen ?? 'home-screen',
+          timeoutMs: 15000,
+        },
+        ...afterOtpApi(ids, config),
       ],
     });
   }
@@ -168,7 +211,7 @@ export function generateTests(
       name: 'Bottom tabs and main screens',
       session: true,
       steps: [
-        ...loginIfNeeded(ids),
+        ...loginIfNeeded(ids, config),
         ...tabs.flatMap((tab) => [
           { action: 'tap' as const, testID: tab },
           { action: 'sleep' as const, ms: 400 },
@@ -183,7 +226,7 @@ export function generateTests(
       name: 'Scroll lists and long screens',
       session: true,
       steps: [
-        ...loginIfNeeded(ids),
+        ...loginIfNeeded(ids, config),
         ...(ids.tabFeed
           ? [{ action: 'tap' as const, testID: ids.tabFeed }]
           : []),
@@ -200,7 +243,7 @@ export function generateTests(
       name: 'Search form',
       session: true,
       steps: [
-        ...loginIfNeeded(ids),
+        ...loginIfNeeded(ids, config),
         ...(ids.tabSearch
           ? [{ action: 'tap' as const, testID: ids.tabSearch }]
           : []),
@@ -217,7 +260,7 @@ export function generateTests(
       name: 'Edit profile form',
       session: true,
       steps: [
-        ...loginIfNeeded(ids),
+        ...loginIfNeeded(ids, config),
         ...(ids.tabProfile
           ? [{ action: 'tap' as const, testID: ids.tabProfile }]
           : []),
@@ -248,7 +291,7 @@ export function generateTests(
       name: 'Settings toggles',
       session: true,
       steps: [
-        ...loginIfNeeded(ids),
+        ...loginIfNeeded(ids, config),
         ...(ids.tabSettings
           ? [{ action: 'tap' as const, testID: ids.tabSettings }]
           : []),
@@ -276,7 +319,7 @@ export function generateTests(
       name: 'Logout',
       session: true,
       steps: [
-        ...loginIfNeeded(ids),
+        ...loginIfNeeded(ids, config),
         ...(ids.tabProfile
           ? [{ action: 'tap' as const, testID: ids.tabProfile }]
           : []),
@@ -288,8 +331,23 @@ export function generateTests(
     });
   }
 
+  cases.push(...customScreenCases(ids, report, config));
+  cases.push(...configFlowCases(config));
+
   return cases.filter((testCase) =>
-    testCase.steps.every((step) => step.testID !== '')
+    testCase.steps.every(
+      (step) =>
+        step.testID !== '' ||
+        ![
+          'waitFor',
+          'tap',
+          'type',
+          'clear',
+          'expectVisible',
+          'expectNotVisible',
+          'expectText',
+        ].includes(step.action)
+    )
   );
 }
 
@@ -509,6 +567,131 @@ function expectRegisterFailed(ids: IdMap): TestStep[] {
   ];
 }
 
+function afterPasswordApi(ids: IdMap, config: MobitrixConfig): TestStep[] {
+  const steps: TestStep[] = [];
+  if (ids.otpInput || ids.otpScreen) {
+    steps.push({
+      action: 'waitFor',
+      testID: ids.otpScreen ?? ids.otpInput ?? '',
+      timeoutMs: 20000,
+    });
+  } else if (
+    config.api?.baseUrl &&
+    config.api.login?.path &&
+    (config.api.login.method ?? 'GET').toUpperCase() === 'GET'
+  ) {
+    steps.push(requestFromApiCall(config.api.baseUrl, config.api.login));
+  }
+  return steps;
+}
+
+function completeOtpIfNeeded(ids: IdMap, config?: MobitrixConfig): TestStep[] {
+  if (!ids.otpInput) {
+    return [];
+  }
+  const otpRequest = config ? otpRequestFromConfig(config) : undefined;
+  return [
+    {
+      action: 'waitFor',
+      testID: ids.otpScreen ?? ids.otpInput,
+      timeoutMs: 20000,
+    },
+    ...(otpRequest ? [otpRequest] : []),
+    { action: 'tap', testID: ids.otpInput },
+    { action: 'type', testID: ids.otpInput, text: '${MOBITRIX_OTP}' },
+    { action: 'hideKeyboard' },
+    ...(ids.otpSubmit
+      ? [{ action: 'tap' as const, testID: ids.otpSubmit }]
+      : []),
+  ];
+}
+
+function afterOtpApi(ids: IdMap, config: MobitrixConfig): TestStep[] {
+  if (!config.api?.baseUrl) {
+    return [];
+  }
+  const steps: TestStep[] = [];
+  if (ids.otpInput && config.api.verify?.path) {
+    steps.push(requestFromApiCall(config.api.baseUrl, config.api.verify));
+  }
+  if (config.api.session?.path) {
+    steps.push(requestFromApiCall(config.api.baseUrl, config.api.session));
+  }
+  return steps;
+}
+
+function otpNegativeCases(ids: IdMap): TestCase[] {
+  return [
+    {
+      name: 'OTP rejects an empty code',
+      steps: [
+        ...openLogin(ids),
+        ...fillLogin(ids, '${MOBITRIX_EMAIL}', '${MOBITRIX_PASSWORD}'),
+        {
+          action: 'waitFor',
+          testID: ids.otpScreen ?? ids.otpInput ?? '',
+          timeoutMs: 20000,
+        },
+        ...(ids.otpSubmit
+          ? [{ action: 'tap' as const, testID: ids.otpSubmit }]
+          : []),
+        ...expectOtpFailed(ids),
+      ],
+    },
+    {
+      name: 'OTP rejects a wrong code',
+      steps: [
+        ...openLogin(ids),
+        ...fillLogin(ids, '${MOBITRIX_EMAIL}', '${MOBITRIX_PASSWORD}'),
+        {
+          action: 'waitFor',
+          testID: ids.otpScreen ?? ids.otpInput ?? '',
+          timeoutMs: 20000,
+        },
+        { action: 'tap', testID: ids.otpInput ?? '' },
+        {
+          action: 'type',
+          testID: ids.otpInput ?? '',
+          text: '${MOBITRIX_WRONG_OTP}',
+        },
+        { action: 'hideKeyboard' },
+        ...(ids.otpSubmit
+          ? [{ action: 'tap' as const, testID: ids.otpSubmit }]
+          : []),
+        ...expectOtpFailed(ids),
+      ],
+    },
+  ];
+}
+
+function expectOtpFailed(ids: IdMap): TestStep[] {
+  const steps: TestStep[] = [];
+  if (ids.otpError) {
+    steps.push({ action: 'expectVisible', testID: ids.otpError });
+  } else {
+    steps.push({
+      action: 'expectVisible',
+      testID: ids.otpScreen ?? ids.otpInput ?? '',
+    });
+  }
+  if (ids.homeScreen) {
+    steps.push({ action: 'expectNotVisible', testID: ids.homeScreen });
+  }
+  return steps;
+}
+
+function fillPhone(ids: IdMap): TestStep[] {
+  return [
+    { action: 'tap', testID: ids.loginPhone ?? '' },
+    { action: 'type', testID: ids.loginPhone ?? '', text: '${MOBITRIX_PHONE}' },
+    { action: 'hideKeyboard' },
+    {
+      action: 'tap',
+      testID: ids.loginPhoneSubmit ?? ids.loginSubmit ?? '',
+    },
+  ];
+}
+
 function fillLogin(ids: IdMap, email: string, password: string): TestStep[] {
   return [
     { action: 'tap', testID: ids.loginEmail ?? '' },
@@ -588,17 +771,114 @@ function openForgot(ids: IdMap): TestStep[] {
   ];
 }
 
-function loginIfNeeded(ids: IdMap): TestStep[] {
-  if (!(ids.loginEmail && ids.loginPassword && ids.loginSubmit)) {
-    return [{ action: 'launch' }, ...waitForFirstScreen(ids)];
+function loginIfNeeded(ids: IdMap, config: MobitrixConfig): TestStep[] {
+  if (hasEmailLogin(ids)) {
+    return [
+      ...openLogin(ids),
+      ...fillLogin(ids, '${MOBITRIX_EMAIL}', '${MOBITRIX_PASSWORD}'),
+      ...afterPasswordApi(ids, config),
+      ...completeOtpIfNeeded(ids, config),
+      {
+        action: 'waitFor',
+        testID: ids.homeScreen ?? ids.tabHome ?? 'home-screen',
+        timeoutMs: 15000,
+      },
+      ...afterOtpApi(ids, config),
+    ];
   }
-  return [
-    ...openLogin(ids),
-    ...fillLogin(ids, '${MOBITRIX_EMAIL}', '${MOBITRIX_PASSWORD}'),
-    {
-      action: 'waitFor',
-      testID: ids.homeScreen ?? ids.tabHome ?? 'home-screen',
-      timeoutMs: 15000,
-    },
+  if (hasPhoneLogin(ids)) {
+    return [
+      ...openLogin(ids),
+      ...fillPhone(ids),
+      ...afterPasswordApi(ids, config),
+      ...completeOtpIfNeeded(ids, config),
+      {
+        action: 'waitFor',
+        testID: ids.homeScreen ?? ids.tabHome ?? 'home-screen',
+        timeoutMs: 15000,
+      },
+      ...afterOtpApi(ids, config),
+    ];
+  }
+  return [{ action: 'launch' }, ...waitForFirstScreen(ids)];
+}
+
+function customScreenCases(
+  ids: IdMap,
+  report: ReviewReport,
+  config: MobitrixConfig
+): TestCase[] {
+  const known = new Set(
+    Object.values(ids).filter((value): value is string => Boolean(value))
+  );
+  const screens: ConfigScreen[] = [
+    ...(config.screens ?? []),
+    ...report.testIDs
+      .filter((id) => id.endsWith('-screen') && !known.has(id))
+      .map((id) => ({ id })),
   ];
+  const cases: TestCase[] = [];
+  const seen = new Set<string>();
+
+  for (const screen of screens) {
+    if (!screen.id || seen.has(screen.id)) {
+      continue;
+    }
+    seen.add(screen.id);
+    const slug = screen.id.replace(/-screen$/, '');
+    const opener =
+      screen.open ??
+      report.testIDs.find(
+        (id) =>
+          id === `tab-${slug}` ||
+          id === `${slug}-tab` ||
+          id === `open-${slug}` ||
+          id === `${slug}-button`
+      );
+    if (
+      !opener &&
+      !(config.screens ?? []).some((item) => item.id === screen.id)
+    ) {
+      continue;
+    }
+    cases.push({
+      name: `Open ${slug} screen`,
+      session: Boolean(hasEmailLogin(ids) || hasPhoneLogin(ids)),
+      steps: [
+        ...loginIfNeeded(ids, config),
+        ...(opener ? [{ action: 'tap' as const, testID: opener }] : []),
+        { action: 'waitFor', testID: screen.id, timeoutMs: 15000 },
+      ],
+    });
+  }
+
+  for (const tab of report.testIDs.filter(
+    (id) => id.startsWith('tab-') && id !== 'tab-bar'
+  )) {
+    if (known.has(tab) || seen.has(tab)) {
+      continue;
+    }
+    seen.add(tab);
+    cases.push({
+      name: `Open ${tab}`,
+      session: Boolean(hasEmailLogin(ids) || hasPhoneLogin(ids)),
+      steps: [
+        ...loginIfNeeded(ids, config),
+        { action: 'tap', testID: tab },
+        { action: 'sleep', ms: 400 },
+      ],
+    });
+  }
+
+  return cases;
+}
+
+function configFlowCases(config: MobitrixConfig): TestCase[] {
+  return (config.flows ?? [])
+    .filter((flow) => flow.name && flow.steps?.length)
+    .map((flow) => ({
+      name: flow.name,
+      session: flow.session,
+      steps: flow.steps,
+    }));
 }

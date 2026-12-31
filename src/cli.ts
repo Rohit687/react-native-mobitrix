@@ -12,6 +12,7 @@ import { formatReviewMarkdown, reviewProject } from './review';
 import { androidDevices } from './runner/android';
 import { listIosPhysicalDevices, listIosSimulators } from './runner/ios';
 import { runPlatform } from './runner/session';
+import { convertJiraTickets } from './jira';
 import { resolveSetup } from './setup';
 import type { CaseResult, PlatformName, RunTarget } from './types';
 
@@ -23,6 +24,7 @@ type Flags = {
   name?: string;
   udid?: string;
   serial?: string;
+  jiraProject?: string;
   ios: boolean;
   android: boolean;
   skipBuild: boolean;
@@ -52,7 +54,9 @@ export async function main(argv: string[]): Promise<number> {
       case 'generate':
         return await generate(flags);
       case 'convert':
-        return convert(flags);
+        return await convert(flags);
+      case 'jira':
+        return await jira(flags);
       case 'run':
         return await run(flags);
       default:
@@ -82,6 +86,7 @@ function parseFlags(argv: string[]): Flags {
   flags.name = readFlag(argv, '--name');
   flags.udid = readFlag(argv, '--udid');
   flags.serial = readFlag(argv, '--serial');
+  flags.jiraProject = readFlag(argv, '--jira-project');
   if (!flags.ios && !flags.android && flags.command === 'run') {
     flags.ios = true;
     flags.android = true;
@@ -107,6 +112,7 @@ Usage:
   mobitrix review [--app <dir>]
   mobitrix generate [--app <dir>] [--yes] [--email <value>] [--password <value>]
   mobitrix convert [--app <dir>]
+  mobitrix jira [--app <dir>] [--jira-project <key>]
   mobitrix run [--app <dir>] [--ios] [--android] [--skip-build] [--yes]
                [--device] [--simulator] [--udid <id>] [--serial <id>]
                [--email <value>] [--password <value>]
@@ -114,6 +120,7 @@ Usage:
 If a testID is set in mobitrix.config.json, Mobitrix uses it.
 If a testID is missing, Mobitrix asks for it in the terminal.
 Login email and password are read from flags, .env, config, or the terminal.
+OTP is fetched live from api.otp in mobitrix.config.json. Do not store a fixed OTP.
 Any config key in "values" can be a string or an array. Arrays repeat the matching cases.
 Use a credentials array to log in with account 1, test the app, log out, then repeat for the next account.
 If a phone is connected, Mobitrix runs on that physical device. Use --simulator to force a simulator or emulator, or --device to require a physical phone.
@@ -214,11 +221,37 @@ async function generate(flags: Flags): Promise<number> {
   return 0;
 }
 
-function convert(flags: Flags): number {
+async function convert(flags: Flags): Promise<number> {
   const config = loadConfig(process.cwd(), flags.app);
   const outputDir = path.join(config.testsDir, 'converted');
   const results = convertTests(config.appDir, outputDir);
   info(`Converted ${results.length} file(s) into ${outputDir}`);
+  const jiraResult = await convertJiraTickets(config, {
+    project: flags.jiraProject,
+  });
+  if (jiraResult.tickets.length > 0) {
+    info(
+      `Converted ${jiraResult.tickets.length} Jira ticket(s) into E2E cases`
+    );
+  }
+  return 0;
+}
+
+async function jira(flags: Flags): Promise<number> {
+  const config = loadConfig(process.cwd(), flags.app);
+  const result = await convertJiraTickets(config, {
+    project: flags.jiraProject,
+  });
+  if (result.tickets.length === 0) {
+    info(
+      'No Jira tickets found. Put a Jira JSON or CSV export in the jira/ folder, or set JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN, and JIRA_PROJECT.'
+    );
+    return 1;
+  }
+  info(
+    `Converted ${result.tickets.length} Jira ticket(s) into ${result.files.length} test case(s)`
+  );
+  info(`Updated ${result.configPath}`);
   return 0;
 }
 
@@ -239,6 +272,20 @@ async function run(flags: Flags): Promise<number> {
     name: flags.name,
     yes: flags.yes,
   });
+
+  const jiraResult = await convertJiraTickets(config, {
+    project: flags.jiraProject,
+  }).catch((err: unknown) => {
+    info(
+      `Jira conversion skipped: ${err instanceof Error ? err.message : String(err)}`
+    );
+    return { tickets: [], files: [], configPath: '' };
+  });
+  if (jiraResult.tickets.length > 0) {
+    info(
+      `Converted ${jiraResult.tickets.length} Jira ticket(s) into E2E cases`
+    );
+  }
 
   let cases = loadNativeTests(config.testsDir);
   if (cases.length === 0) {
@@ -265,8 +312,23 @@ async function run(flags: Flags): Promise<number> {
     MOBITRIX_INVALID_EMAIL: 'not-an-email',
     MOBITRIX_UNKNOWN_EMAIL: 'unknown.user@example.com',
     MOBITRIX_WRONG_PASSWORD: `${primary.password || 'password'}-wrong`,
+    MOBITRIX_OTP: '',
+    MOBITRIX_WRONG_OTP: '000000',
+    MOBITRIX_PHONE:
+      process.env.MOBITRIX_PHONE ||
+      (Array.isArray(config.values.phone)
+        ? config.values.phone[0]
+        : config.values.phone) ||
+      '',
+    MOBITRIX_API_BASE:
+      config.api?.baseUrl ?? process.env.MOBITRIX_API_BASE ?? '',
     ...idsToVars(config.ids),
   };
+  if (config.ids.otpInput && !config.api?.otp?.path) {
+    info(
+      'OTP is read live during the test. Add api.baseUrl and api.otp.path in mobitrix.config.json, or enter the code that just arrived when asked.'
+    );
+  }
   if (config.credentials.length > 0) {
     info(
       `Using ${config.credentials.length} login account(s): ${config.credentials

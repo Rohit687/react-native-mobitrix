@@ -1,7 +1,9 @@
+import { fetchLiveOtp, runApiStep } from '../api';
 import { planValueRuns } from '../values';
 import { interpolate } from '../fsutil';
 import { idsToVars } from '../ids';
 import { info } from '../log';
+import { ask, canPrompt } from '../prompt';
 import type {
   CaseResult,
   PlatformName,
@@ -18,9 +20,14 @@ import {
   ensureAndroidDevice,
   hideAndroidKeyboard,
   launchAndroidApp,
+  allowAndroidPermission,
+  dismissAndroidAlert,
+  dismissAndroidBiometric,
+  openAndroidUrl,
   reverseAndroidPort,
   scrollAndroid,
   tapAndroid,
+  tapAndroidText,
   typeAndroid,
 } from './android';
 import { sleep, spawnBackground, waitFor } from './exec';
@@ -245,12 +252,30 @@ async function runStep(
     ...idsToVars(config?.ids ?? {}),
     ...vars,
   };
+  if (needsLiveOtp(step)) {
+    await ensureLiveOtp(config, vars);
+    resolvedVars.MOBITRIX_OTP = vars.MOBITRIX_OTP ?? '';
+    resolvedVars.OTP = vars.OTP ?? vars.MOBITRIX_OTP ?? '';
+  }
   const testID = step.testID
     ? interpolate(step.testID, resolvedVars)
     : undefined;
   const text =
     step.text != null ? interpolate(step.text, resolvedVars) : undefined;
   const timeoutMs = step.timeoutMs ?? 12000;
+
+  if (step.action === 'request') {
+    await runApiStep(
+      {
+        ...step,
+        url: step.url ? interpolate(step.url, resolvedVars) : undefined,
+        body: step.body ? interpolate(step.body, resolvedVars) : undefined,
+        text: step.text ? interpolate(step.text, resolvedVars) : undefined,
+      },
+      vars
+    );
+    return;
+  }
 
   if (platform === 'ios') {
     if (!iosDriver) {
@@ -259,12 +284,21 @@ async function runStep(
     await iosDriver.command({
       action: step.action,
       testID,
-      text,
+      text:
+        step.action === 'openUrl'
+          ? interpolate(step.url ?? '', resolvedVars)
+          : text,
       direction: step.direction ?? 'down',
       timeoutMs,
       ms: step.ms ?? 500,
       name: step.name,
     });
+    if (
+      (step.action === 'launch' || step.action === 'relaunch') &&
+      config?.permissions !== false
+    ) {
+      await iosDriver.command({ action: 'allowPermission' });
+    }
     return;
   }
 
@@ -277,6 +311,24 @@ async function runStep(
           config.android.activity
         );
       }
+      if (config?.permissions !== false) {
+        await allowAndroidPermission();
+      }
+      return;
+    case 'openUrl':
+      await openAndroidUrl(step.url ? interpolate(step.url, resolvedVars) : '');
+      return;
+    case 'tapText':
+      await tapAndroidText(text ?? '');
+      return;
+    case 'allowPermission':
+      await allowAndroidPermission();
+      return;
+    case 'dismissAlert':
+      await dismissAndroidAlert();
+      return;
+    case 'dismissBiometric':
+      await dismissAndroidBiometric();
       return;
     case 'sleep':
       await sleep(step.ms ?? 500);
@@ -324,6 +376,34 @@ async function runStep(
     default:
       throw new Error(`Unsupported action ${step.action}`);
   }
+}
+
+function needsLiveOtp(step: TestStep): boolean {
+  return (
+    step.action === 'type' &&
+    Boolean(step.text && /\$\{(?:MOBITRIX_)?OTP\}/.test(step.text))
+  );
+}
+
+async function ensureLiveOtp(
+  config: MobitrixConfig | undefined,
+  vars: Record<string, string>
+): Promise<void> {
+  if (config?.api?.baseUrl && config.api.otp?.path) {
+    await fetchLiveOtp(config, vars);
+    return;
+  }
+  if (canPrompt()) {
+    const otp = await ask('Enter the OTP that just arrived');
+    if (otp) {
+      vars.MOBITRIX_OTP = otp;
+      vars.OTP = otp;
+      return;
+    }
+  }
+  throw new Error(
+    'OTP is dynamic. Add api.baseUrl and api.otp.path in mobitrix.config.json so Mobitrix can fetch the current code, or run in a terminal and enter the OTP that just arrived.'
+  );
 }
 
 async function ensureMetro(config: MobitrixConfig): Promise<void> {
